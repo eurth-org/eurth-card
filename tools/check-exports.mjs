@@ -82,7 +82,7 @@ try {
 
   // 2. A full profile, loaded as a visitor would: every section, the gold edge, the toast.
   const profile = fileURLToPath(new URL('../node_modules/@eurth/profile/examples/calderwyn.eurth.json', import.meta.url));
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Load profile' }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Load profile' }).first().click()]);
   await chooser.setFiles(profile);
   await page.locator('.eu-toast').filter({ hasText: 'A complete nation. The wurld salutes you.' }).waitFor({ timeout: 5000 }).catch(() => fail('no toast for a complete nation'));
   if (!(await page.locator('#sections-title').textContent())?.includes('16 of 16')) fail('a full profile should show 16 of 16 sections');
@@ -113,29 +113,42 @@ try {
   if (share < 0.06) fail(`the flag is missing from the exported picture (only ${(share * 100).toFixed(1)}% of it is the flag's blue)`);
   else console.log(`The flag is in the exported picture (${(share * 100).toFixed(0)}% of it is the flag's blue).`);
 
-  // The wiki infobox: the same wikitext Wiki writes, copied whole, with the pictures under the
-  // names it asks for.
+  // Export: the card as text. The wiki infobox is the same wikitext Wiki writes, copied whole,
+  // with the pictures under the names it asks for; Markdown comes first and ends with the link.
   const expected = readFileSync(fileURLToPath(new URL('../tests/fixtures/infobox/calderwyn.wiki', import.meta.url)), 'utf8').trimEnd();
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.locator('select.eu-select').selectOption('infobox');
-  const shown = await page.locator('pre.wikitext').textContent();
-  if (shown !== expected) fail('the wiki infobox on the page is not the one Wiki writes for the same profile');
-  if (await page.locator('input[name="layout"]').count()) fail('the layouts should step aside for the wiki infobox');
-  await page.getByRole('button', { name: 'Copy wikitext' }).click();
-  await page.getByRole('button', { name: 'Copied' }).waitFor({ timeout: 5000 }).catch(() => fail('Copy wikitext should say it copied'));
-  if ((await page.evaluate(() => navigator.clipboard.readText())) !== expected) fail('Copy wikitext should put the whole infobox on the clipboard');
-  for (const [button, name] of [['Flag for the wiki', 'Flag of Calderwyn.svg'], ['Arms for the wiki', 'Coat of arms of Calderwyn.svg']]) {
-    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: button }).click()]);
-    if (download.suggestedFilename() !== name) fail(`${button}: wanted the file "${name}", got "${download.suggestedFilename()}"`);
+  const exported = page.locator('section[aria-labelledby="export-title"]');
+  const text = exported.locator('textarea');
+  const markdown = await text.inputValue();
+  if (!markdown.startsWith('# Kingdom of Calderwyn\n')) fail('Export should open on Markdown, with the nation\'s name as its heading');
+  if (!markdown.includes('| Capital | Haldermouth |')) fail('the Markdown should hold the facts as a table');
+  if (!markdown.trimEnd().endsWith(`](${page.url()})`)) fail('the Markdown should end with the card\'s own link');
+  await exported.locator('input[type="radio"][value="wikitext"]').check({ force: true });
+  if ((await text.inputValue()) !== expected) fail('the wiki infobox on the page is not the one Wiki writes for the same profile');
+  await exported.getByRole('button', { name: 'Copy text' }).click();
+  await exported.getByRole('button', { name: 'Copied' }).waitFor({ timeout: 5000 }).catch(() => fail('Copy text should say it copied'));
+  if ((await page.evaluate(() => navigator.clipboard.readText())) !== expected) fail('Copy text should put the whole infobox on the clipboard');
+  const [wikitext] = await Promise.all([page.waitForEvent('download'), exported.getByRole('button', { name: 'Download as Wiki infobox' }).click()]);
+  if (wikitext.suggestedFilename() !== 'kingdom-of-calderwyn-card.txt') fail(`the infobox should download as a text file, got "${wikitext.suggestedFilename()}"`);
+  const wikitextFile = join(folder, wikitext.suggestedFilename());
+  await wikitext.saveAs(wikitextFile);
+  if (readFileSync(wikitextFile, 'utf8') !== expected) fail('the downloaded infobox should be the one on the page');
+  for (const [button, name] of [['Flag', 'Flag of Calderwyn.svg'], ['Arms', 'Coat of arms of Calderwyn.svg']]) {
+    const [download] = await Promise.all([page.waitForEvent('download'), exported.getByRole('button', { name: button, exact: true }).click()]);
+    if (download.suggestedFilename() !== name) fail(`${button} for the wiki: wanted the file "${name}", got "${download.suggestedFilename()}"`);
     if (!expected.includes(`= ${name}\n`)) fail(`the infobox should ask for "${name}"`);
     const file = join(folder, download.suggestedFilename());
     await download.saveAs(file);
-    if (!readFileSync(file, 'utf8').includes('<svg')) fail(`${button}: the file should be the drawing itself`);
+    if (!readFileSync(file, 'utf8').includes('<svg')) fail(`${button} for the wiki: the file should be the drawing itself`);
   }
-  await page.locator('select.eu-select').selectOption('square');
-  if (!(await page.locator('#result-title').textContent())?.includes('square')) fail('the card should come back after the wiki infobox');
-  await page.locator('select.eu-select').selectOption('preview');
-  console.log(`The wiki infobox is the one Wiki writes (${expected.split('\n').length - 2} lines), copies whole, and hands over the flag and the arms under its own names.`);
+  await exported.locator('input[type="radio"][value="json"]').check({ force: true });
+  try {
+    const data = JSON.parse(await text.inputValue());
+    if (data.name !== 'Kingdom of Calderwyn' || data.sections.length !== 16) fail('the JSON should hold the card\'s name and its sixteen sections');
+  } catch {
+    fail('the JSON export should be JSON');
+  }
+  console.log(`Export: Markdown with the card's link, the wiki infobox as Wiki writes it (${expected.split('\n').length - 2} lines) with its flag and arms under its own names, and JSON.`);
 
   // 3. A card opened from its link, as someone following a shared link would.
   const link = page.url();
@@ -144,8 +157,8 @@ try {
   await second.locator('#result-title').filter({ hasText: 'Kingdom of Calderwyn' }).waitFor({ timeout: 5000 }).catch(() => fail('a card link should open its card'));
   if (!(await second.locator('#sections-title').textContent())?.includes('16 of 16')) fail('a card from a link should know its sections');
   if (!(await second.locator('input[name="layout"][value="banner"]').isChecked())) fail('a card from a link should keep its layout');
-  await second.locator('select.eu-select').selectOption('infobox');
-  if ((await second.locator('pre.wikitext').textContent()) !== expected) fail('a card from a link should write the same wiki infobox as its profile');
+  await second.locator('section[aria-labelledby="export-title"] input[type="radio"][value="wikitext"]').check({ force: true });
+  if ((await second.locator('section[aria-labelledby="export-title"] textarea').inputValue()) !== expected) fail('a card from a link should write the same wiki infobox as its profile');
   console.log(`A card opens from its link (${link.length} characters), and writes the same infobox.`);
   await second.close();
 
@@ -154,6 +167,25 @@ try {
   await third.goto(`${home}/?c=1.nonsense`, { waitUntil: 'networkidle' });
   await third.locator('.eu-toast').filter({ hasText: "doesn't hold a card" }).waitFor({ timeout: 5000 }).catch(() => fail('no word about an unreadable link'));
   await third.close();
+
+  // 5. Random: an invented nation straight away while there is nothing to lose. Once the
+  // visitor's own words are on the card it asks first, and "Keep mine" keeps them.
+  const fourth = await context.newPage();
+  await fourth.goto(`${home}/`, { waitUntil: 'networkidle' });
+  const heading = fourth.locator('#result-title');
+  const example = await heading.textContent();
+  await fourth.getByRole('button', { name: 'Random' }).click();
+  await fourth.waitForFunction((was) => document.querySelector('#result-title')?.textContent !== was, example, { timeout: 5000 }).catch(() => fail('Random should deal a new card'));
+  await fourth.waitForFunction(() => new URLSearchParams(location.search).has('c'), null, { timeout: 5000 }).catch(() => fail('a random card should be in the address'));
+  await fourth.getByLabel('Country', { exact: true }).fill('Testland');
+  await fourth.getByRole('button', { name: 'Random' }).click();
+  await fourth.getByRole('button', { name: 'Keep mine' }).click();
+  if (!(await heading.textContent())?.includes('Testland')) fail('"Keep mine" should keep the card as it was');
+  await fourth.getByRole('button', { name: 'Random' }).click();
+  await fourth.getByRole('button', { name: 'Replace it' }).click();
+  await fourth.waitForFunction(() => !document.querySelector('#result-title')?.textContent?.includes('Testland'), null, { timeout: 5000 }).catch(() => fail('"Replace it" should deal a new card'));
+  console.log('Random deals an invented nation, and asks before it replaces one the visitor has changed.');
+  await fourth.close();
 
   if (errors.length) fail(`the page reported errors:\n    ${errors.join('\n    ')}`);
 } finally {

@@ -2,8 +2,11 @@
 // The card maker, and under it what newcomers and search engines both want: what it is, how to
 // use it, and answers to the usual questions (also given to search engines as structured data).
 import { faqPage, webApplication } from '@eurth/style/build';
+import { faBookAtlas, faLayerGroup } from '@fortawesome/free-solid-svg-icons';
 import Page from '@eurth/style/components/Page.astro';
+import ThanksItem from '@eurth/style/components/ThanksItem.astro';
 import { site } from '../../eurth.config.mjs';
+import mark from '../assets/mark.svg?raw';
 import { EXAMPLES } from '../card/examples.ts';
 import { readCard } from '../card/read.ts';
 import { cardThemes, sectionTools, wikiSite } from '../site/build.ts';
@@ -32,7 +35,7 @@ const faq = [
   },
   {
     q: 'Can I put my nation on a wiki with this?',
-    a: 'Yes. Choose the format Wiki infobox and Card writes the box of key facts as wikitext, the code a wiki page is written in. Copy it, paste it at the top of your nation\'s page on IIWiki, and upload the flag and the coat of arms under the file names it gives you.',
+    a: 'Yes. Under Export, choose Wiki infobox and Card writes the box of key facts as wikitext, the code a wiki page is written in. Copy it, paste it at the top of your nation\'s page on IIWiki, and upload the flag and the coat of arms under the file names it gives you. Markdown, for the Eurth forum, is there too.',
   },
   {
     q: 'Why does the card not carry the Eurth logo?',
@@ -55,11 +58,15 @@ const faq = [
         'Three layouts and two colour themes',
         'A link that holds the whole card',
         'A written description of every card',
+        'Markdown, a wiki infobox and JSON exports',
+        'Random invented nations',
       ],
     }),
     faqPage(faq),
   ]}
 >
+  <!-- Card's own mark in front of its name: a fact card with a gold edge, flying the Eurth yurt. -->
+  <Fragment slot="mark" set:html={mark} />
   <div class="eu-stack">
     <header class="eu-stack intro">
       <p class="eu-kicker">Country fact card</p>
@@ -73,10 +80,10 @@ const faq = [
     <section class="eu-prose">
       <h2>How it works</h2>
       <ol>
-        <li>Press Load profile and pick your nation's file, or drop it anywhere on the page. No profile yet? Type a name, a capital and a motto, and that is a card already.</li>
+        <li>Press Load profile and pick your nation's file, or drop it anywhere on the page. No profile yet? Type a name, a capital and a motto, and that is a card already; or press Random and see what an invented nation's card looks like.</li>
         <li>Choose a format for where the card is going, one of three layouts, and Night or Light.</li>
-        <li>Download the picture, or copy the link, the picture or the description. The link holds the whole card.</li>
-        <li>For a wiki, choose the format Wiki infobox: the same facts as wikitext, ready to paste into your nation's page on IIWiki.</li>
+        <li>Download the picture, or copy the link, the picture, the description or the Markdown. The link holds the whole card.</li>
+        <li>Under Export, take the same facts as text: Markdown for the forum, a wiki infobox ready to paste into your nation's page on IIWiki, or JSON.</li>
       </ol>
       <p>
         The <a href="/guide/">guide</a> explains how to fill a profile, the <a href="/glossary/">glossary</a> has the words, and the
@@ -97,7 +104,9 @@ const faq = [
     </section>
   </div>
 
-  <Fragment slot="inspirations">Card takes after the fact boxes of encyclopaedias and almanacs, and the cards children trade about everything else.</Fragment>
+  <!-- Card's own lines of the footer's "With thanks": what it takes after, and whose work it stands on. -->
+  <ThanksItem slot="thanks" icon={faBookAtlas}>Card takes after the fact boxes of encyclopaedias and almanacs, and the cards children trade about everything else.</ThanksItem>
+  <ThanksItem slot="thanks" icon={faLayerGroup}>It stands on every other Eurth tool: each one fills a part of the profile, and Card only lays them out.</ThanksItem>
 </Page>
 
 <style>

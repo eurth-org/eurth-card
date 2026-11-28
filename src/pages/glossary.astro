@@ -1,12 +1,29 @@
 ---
-// The glossary: each term has an id to link to, and the whole set is given to search engines
-// as a DefinedTermSet.
+// The glossary: each term a card with an id to link to and, where one helps, a small picture
+// drawn by the maker's own code. The whole set is given to search engines as a DefinedTermSet.
 import { definedTermSet } from '@eurth/style/build';
 import Page from '@eurth/style/components/Page.astro';
+import PageHead from '@eurth/style/components/PageHead.astro';
 import { site } from '../../eurth.config.mjs';
+import mark from '../assets/mark.svg?raw';
 import { TERMS } from '../content/glossary.ts';
+import { cardArt, exampleCard, partCard, type CardArt } from '../site/pictures.ts';
 
-const terms = [...TERMS];
+// A picture for the terms that are easier shown than said: a card that holds just that thing,
+// so it is drawn large, or a whole card where the whole is the point.
+const pictures: Record<string, CardArt> = {
+  'coat-of-arms': await cardArt(partCard('calderwyn', ['arms']), { format: 'square' }),
+  'fact-card': await cardArt(exampleCard('teland')),
+  'gold-edge': await cardArt(exampleCard('calderwyn'), { theme: 'light' }),
+  'key-facts': await cardArt(partCard('calderwyn', ['identity', 'government', 'stats', 'bank'])),
+  layout: await cardArt(exampleCard('vantmoor'), { layout: 'banner' }),
+  'link-preview': await cardArt(exampleCard('vantmoor')),
+  motto: await cardArt(partCard('calderwyn', ['identity'])),
+  'seat-chart': await cardArt(partCard('calderwyn', ['seats'])),
+  theme: await cardArt(exampleCard('teland'), { theme: 'light' }),
+  'timeline-strip': await cardArt(partCard('calderwyn', ['timeline'])),
+};
+const terms = TERMS.map((entry) => ({ ...entry, art: pictures[entry.id] }));
 ---
 
 <Page
@@ -14,21 +31,33 @@ const terms = [...TERMS];
   title="Glossary of country fact card terms"
   description="The words used in Card, explained in a sentence or two each: demonym, head of state, GDP, infobox, link preview, Open Graph, profile file and more."
   crumbs={[{ name: 'Glossary', path: '/glossary/' }]}
-  jsonld={[definedTermSet(site, { name: 'Glossary of country fact card terms', path: '/glossary/', terms })]}
+  jsonld={[definedTermSet(site, { name: 'Glossary of country fact card terms', path: '/glossary/', terms: [...TERMS] })]}
 >
-  <article class="eu-prose">
-    <p class="eu-kicker">Glossary</p>
-    <h1>Glossary of country fact card terms</h1>
-    <p class="eu-lead">The words this tool uses, in a sentence or two each. See the <a href="/guide/">guide</a> for how they fit together, or go straight to the <a href="/">card</a>.</p>
-    <dl>
-      {
-        terms.map((entry) => (
-          <>
-            <dt id={entry.id}>{entry.term}</dt>
-            <dd>{entry.definition}</dd>
-          </>
-        ))
-      }
-    </dl>
-  </article>
+  <!-- Card's own mark in front of its name: a fact card with a gold edge, flying the Eurth yurt. -->
+  <Fragment slot="mark" set:html={mark} />
+  <PageHead site={site} kicker="Glossary" title="Glossary of country fact card terms">
+    <Fragment slot="lead">
+      The words this tool uses, in a sentence or two each. See the <a href="/guide/">guide</a> for how they fit together, or go straight to the
+      <a href="/">card maker</a>.
+    </Fragment>
+  </PageHead>
+  <dl class="eu-terms">
+    {
+      terms.map((entry) => (
+        <div class="eu-term" id={entry.id}>
+          <dt>{entry.term}</dt>
+          <dd>
+            {entry.art && (
+              <div class="eu-term-art">
+                <a href={entry.art.href}>
+                  <img src={entry.art.src} alt={entry.art.alt} width={entry.art.width} height={entry.art.height} loading="lazy" />
+                </a>
+              </div>
+            )}
+            <span>{entry.definition}</span>
+          </dd>
+        </div>
+      ))
+    }
+  </dl>
 </Page>

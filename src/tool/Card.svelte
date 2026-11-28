@@ -7,30 +7,39 @@
    *   - A profile and a link are someone else's input: both go through the engine's reader.
    *   - The profile's flag and arms only ever appear through an image, never as markup.
    *   - Card writes one section of the profile, "identity", and only what was typed here.
+   *   - Settings that belong together share a card under a heading with an icon; the two that
+   *     are steps carry a number. The result leaves in two cards, "Save & share" and "Export".
    *   - The wiki infobox is wikitext to copy: it is shown as text, never run as markup.
    *   - Colours, tools and the example arrive as props: browser code never imports
    *     eurth.config.mjs or the list of tools.
    */
-  import { faCheck, faCircleCheck, faCirclePlus, faCopy, faDownload, faRotateLeft } from '@fortawesome/free-solid-svg-icons';
-  import { createProfile, getSection, setSection, type EurthProfile } from '@eurth/profile';
+  import { faMarkdown, faWikipediaW } from '@fortawesome/free-brands-svg-icons';
+  import { faCheck, faCircleCheck, faCirclePlus, faFileCode, faFileExport, faFolderOpen, faIdCard, faLandmark, faListCheck, faRotateLeft, faShareNodes, faSliders } from '@fortawesome/free-solid-svg-icons';
+  import { createProfile, getSection, pickProfile, setSection, type EurthProfile, type ProfileError } from '@eurth/profile';
   import ProfileButtons from '@eurth/profile/ProfileButtons.svelte';
-  import { calm, copyText, download, fileSlug, markdownText, playTones, toast } from '@eurth/style';
+  import { calm, download, fileSlug, markdownText, pictureFilename, playTones, toast } from '@eurth/style';
+  import ExportPanel, { type ExportFormat } from '@eurth/style/components/ExportPanel.svelte';
   import Icon from '@eurth/style/components/Icon.svelte';
+  import Line from '@eurth/style/components/Line.svelte';
+  import RandomButton from '@eurth/style/components/RandomButton.svelte';
   import ShareButtons from '@eurth/style/components/ShareButtons.svelte';
+  import { lineDownloadOutline } from '@eurth/style/line';
   import { onMount, untrack } from 'svelte';
   import { describe, summary, title } from '../card/describe.ts';
   import { hasEdits, identityWith, withEdits, type Edits } from '../card/edit.ts';
   import { facts } from '../card/facts.ts';
-  import { DEFAULT_FORMAT, DEFAULT_LAYOUT, DEFAULT_THEME, FORMATS, LAYOUTS, THEMES, formatOf, type FormatId, type LayoutId, type ThemeId } from '../card/formats.ts';
+  import { DEFAULT_FORMAT, DEFAULT_LAYOUT, DEFAULT_THEME, FORMATS, LAYOUTS, THEMES, type FormatId, type LayoutId, type ThemeId } from '../card/formats.ts';
   import { infobox, isSvgName, pngName, type WikiFile } from '../card/infobox.ts';
   import { layout } from '../card/layout.ts';
   import { LINK_PARAM, cardLink, readLink, type CardLink } from '../card/link.ts';
+  import { json, markdown } from '../card/markdown.ts';
   import { SECTIONS, SECTION_LABEL, complete, displayName, type CardData, type SectionName } from '../card/model.ts';
+  import { randomCard } from '../card/random.ts';
   import { readCard } from '../card/read.ts';
   import { dataAddress, render, type Theme } from '../card/render.ts';
   import type { Measure } from '../card/text.ts';
   import { browserMeasure } from './measure.ts';
-  import { cardPicture, extension, lonePicture, type PictureType } from './picture.ts';
+  import { cardPicture, lonePicture, type PictureType } from './picture.ts';
 
   let {
     siteName,
@@ -53,7 +62,7 @@
   } = $props();
 
   // Where the card on the table came from.
-  let origin = $state<'sample' | 'link' | 'profile'>('sample');
+  let origin = $state<'sample' | 'random' | 'link' | 'profile'>('sample');
   let profile = $state.raw<EurthProfile | null>(null);
   // The example is only where the table starts: the props are read once, on purpose.
   let source = $state.raw<CardData>(untrack(() => sample));
@@ -61,9 +70,6 @@
   let format = $state<FormatId>(DEFAULT_FORMAT);
   let layoutId = $state<LayoutId>(DEFAULT_LAYOUT);
   let theme = $state<ThemeId>(DEFAULT_THEME);
-  // The one format that isn't a picture: the card as wikitext, to paste into a wiki page.
-  let asWiki = $state(false);
-  let copied = $state(false);
 
   let ready = $state(false);
   let measure = $state.raw<Measure | undefined>(undefined);
@@ -80,6 +86,8 @@
   const name = $derived(displayName(data));
   const gold = $derived(complete(data));
   const filled = $derived(SECTIONS.filter((section) => data.filled.includes(section)).length);
+  // The visitor's own nation is on the table: Random would replace it, so Random asks first.
+  const mine = $derived(origin === 'profile' || origin === 'link' || hasEdits(edits));
   // Nothing of the visitor's is on the table yet: the address stays plain.
   const pristine = $derived(origin === 'sample' && !hasEdits(edits) && format === DEFAULT_FORMAT && layoutId === DEFAULT_LAYOUT && theme === DEFAULT_THEME);
 
@@ -90,10 +98,10 @@
     const state = { data, format, layout: layoutId, theme };
     const here = ready ? `${location.origin}${location.pathname}` : `${siteUrl}/`;
     const plain = pristine;
-    const mine = ++turn;
+    const now = ++turn;
     cardLink(state, here)
       .then((made) => {
-        if (mine !== turn) return;
+        if (now !== turn) return;
         link = made;
         if (!ready) return;
         const address = plain ? here : made.verdict === 'too-long' ? (made.lighter?.url ?? here) : made.url;
@@ -142,6 +150,26 @@
     deal(source);
   }
 
+  const refused = (errors: ProfileError[]) => toast(errors[0]?.message ?? "That file isn't a nation profile. Pick one that ends in .eurth.json.");
+
+  // The first step has a Load profile of its own: loading is where a card begins. It opens the
+  // same picker as the one in "Save & share".
+  async function load() {
+    const result = await pickProfile();
+    if (!result) return;
+    if (result.ok) loaded(result.profile);
+    else refused(result.errors);
+  }
+
+  // Random: an invented nation, in the format, layout and colours already chosen.
+  function roll() {
+    profile = null;
+    source = randomCard();
+    edits = {};
+    origin = 'random';
+    deal(source);
+  }
+
   function startAgain() {
     profile = null;
     source = sample;
@@ -149,7 +177,6 @@
     format = DEFAULT_FORMAT;
     layoutId = DEFAULT_LAYOUT;
     theme = DEFAULT_THEME;
-    asWiki = false;
     origin = 'sample';
     toast('A clear table.');
   }
@@ -165,21 +192,16 @@
   });
 
   // The infobox is Wiki's own writing. A loaded profile is read as Wiki reads it, typed changes
-  // included; a card from a link, or the example, speaks for itself.
+  // included; a card from a link, a random one or the example speaks for itself.
   const wiki = $derived(infobox(data, { profile: origin === 'profile' ? saved : undefined, wikiSite }));
 
-  function choose(value: string) {
-    asWiki = value === 'infobox';
-    if (!asWiki) format = formatOf(value).id;
-  }
-
-  async function copyWikitext() {
-    const ok = await copyText(wiki.wikitext);
-    toast(ok ? 'Infobox copied. Paste it at the top of your page.' : "That didn't copy. Your browser may not allow it here.");
-    if (!ok) return;
-    copied = true;
-    setTimeout(() => (copied = false), 2000);
-  }
+  // The card as text, for the Export panel: Markdown first (the forum takes it), then the
+  // infobox for IIWiki, then JSON.
+  const formats: ExportFormat[] = [
+    { id: 'markdown', label: 'Markdown', icon: faMarkdown, extension: 'md', type: 'text/markdown', help: 'For a post on the Eurth forum or a wiki that takes Markdown: the facts as a table, the seats, the history and the link.', make: () => markdown(data, shareUrl) },
+    { id: 'wikitext', label: 'Wiki infobox', icon: faWikipediaW, extension: 'txt', type: 'text/plain', help: 'For your nation’s page on IIWiki: the infobox as wikitext. Paste it at the top of the page.', make: () => wiki.wikitext },
+    { id: 'json', label: 'JSON', icon: faFileCode, extension: 'json', type: 'application/json', help: 'For other tools and spreadsheets: the card’s facts, seats and events as data, with its link.', make: () => json(data, shareUrl) },
+  ];
 
   // A picture for the wiki, under the name the infobox asks for: the drawing itself when that
   // name ends in .svg, a PNG of it otherwise.
@@ -192,11 +214,13 @@
     }
   }
 
+  // The file is named for what the browser made: one that can't write WebP hands back a PNG.
   async function save(type: PictureType) {
     try {
       const blob = await cardPicture(placed, data, themes[theme], type);
-      download(blob, `${fileSlug(name, 'nation')}-card-${format}.${extension(blob)}`);
-      if (type === 'image/webp' && blob.type !== 'image/webp') toast("This browser can't write WebP, so that one is a PNG.");
+      const file = pictureFilename(`${fileSlug(name, 'nation')}-card-${format}`, blob, type);
+      download(blob, file.filename);
+      if (file.note) toast(file.note);
     } catch {
       toast("The picture couldn't be made here. Another browser may manage it; the link and the profile file still work.");
     }
@@ -217,75 +241,91 @@
 </script>
 
 <div class="card-tool">
-  <form class="eu-card controls" onsubmit={(event) => event.preventDefault()}>
+  <form class="controls" onsubmit={(event) => event.preventDefault()}>
     <div class="eu-row">
-      <ProfileButtons profile={saved} onload={loaded} onerror={(errors) => toast(errors[0]?.message ?? "That file isn't a nation profile. Pick one that ends in .eurth.json.")} />
-      <button type="button" class="eu-btn" data-click="spin" onclick={startAgain}><Icon icon={faRotateLeft} /> Start again</button>
-    </div>
-    <p class="eu-help">
-      {#if origin === 'sample'}
-        This is {sample.name}, an example. Load your nation's profile, or drop the file anywhere on this page, to see your own card.
-      {:else if origin === 'link'}
-        This card came from its link. The link holds the card, not the whole profile, so load the profile file to change more than the three fields below.
-      {:else}
-        Your profile is loaded. Nothing is kept in this browser: the card lives in its link, its picture and your profile file.
-      {/if}
-    </p>
-
-    <label class="eu-field">
-      <span class="eu-label">Format</span>
-      <select class="eu-select" value={asWiki ? 'infobox' : format} onchange={(event) => choose(event.currentTarget.value)}>
-        {#each FORMATS as entry (entry.id)}
-          <option value={entry.id}>{entry.name} · {entry.width} × {entry.height}</option>
-        {/each}
-        <option value="infobox">Wiki infobox · wikitext</option>
-      </select>
-    </label>
-
-    {#if !asWiki}
-    <fieldset class="options">
-      <legend class="eu-label">Layout</legend>
-      <div class="eu-row">
-        {#each LAYOUTS as entry (entry.id)}
-          <label class="eu-pill" data-tip={entry.about}>
-            <input type="radio" name="layout" value={entry.id} bind:group={layoutId} />
-            <span class="eu-check"><Icon icon={faCheck} /></span>
-            {entry.name}
-          </label>
-        {/each}
-      </div>
-    </fieldset>
-
-    <fieldset class="options">
-      <legend class="eu-label">Card colours</legend>
-      <div class="eu-row">
-        {#each THEMES as entry (entry.id)}
-          <label class="eu-pill">
-            <input type="radio" name="theme" value={entry.id} bind:group={theme} />
-            <span class="eu-check"><Icon icon={faCheck} /></span>
-            {entry.name}
-          </label>
-        {/each}
-      </div>
-    </fieldset>
-    {/if}
-    <label class="eu-field">
-      <span class="eu-label">Country</span>
-      <input class="eu-input" value={edits.name ?? source.name} oninput={(event) => (edits.name = event.currentTarget.value)} maxlength="80" autocomplete="off" placeholder="Your nation's name" />
-    </label>
-    <div class="pair">
-      <label class="eu-field">
-        <span class="eu-label">Capital</span>
-        <input class="eu-input" value={edits.capital ?? source.capital ?? ''} oninput={(event) => (edits.capital = event.currentTarget.value)} maxlength="80" autocomplete="off" />
-      </label>
-      <label class="eu-field">
-        <span class="eu-label">Motto</span>
-        <input class="eu-input" value={edits.motto ?? source.motto ?? ''} oninput={(event) => (edits.motto = event.currentTarget.value)} maxlength="200" autocomplete="off" />
-      </label>
+      <RandomButton onrandom={roll} guard={mine} what="card" tip="An invented nation" />
+      <button type="button" class={['eu-btn', !pristine && 'eu-btn--risky']} data-click="spin" data-tip={pristine ? undefined : 'Clears the table and brings the example back'} onclick={startAgain}>
+        <Icon icon={faRotateLeft} /> Start again
+      </button>
     </div>
 
-    <section aria-labelledby="sections-title" class="eu-stack sections-block">
-      <h2 id="sections-title" class="eu-label">In the profile: <span class="eu-data">{filled} of {SECTIONS.length}</span> sections{gold ? ', the full set' : ''}</h2>
+    <section class="eu-card" aria-labelledby="nation-title">
+      <h2 class="eu-card-title" id="nation-title"><span class="eu-step">1</span><Icon icon={faLandmark} /> Your nation</h2>
+      <p class="eu-help">
+        {#if origin === 'sample'}
+          This is {sample.name}, an example. Load your nation's profile, or drop the file anywhere on this page, to see your own card.
+        {:else if origin === 'random'}
+          This nation is invented. Press Random for another, or load your own nation's profile.
+        {:else if origin === 'link'}
+          This card came from its link. The link holds the card, not the whole profile, so load the profile file to change more than the three fields below.
+        {:else}
+          Your profile is loaded. Nothing is kept in this browser: the card lives in its link, its picture and your profile file.
+        {/if}
+      </p>
+      <div class="eu-row">
+        <button type="button" class="eu-btn eu-btn--primary" data-click="bounce" onclick={load}><Icon icon={faFolderOpen} /> Load profile</button>
+      </div>
+
+      <label class="eu-field">
+        <span class="eu-label">Country</span>
+        <input class="eu-input" value={edits.name ?? source.name} oninput={(event) => (edits.name = event.currentTarget.value)} maxlength="80" autocomplete="off" placeholder="Your nation's name" />
+      </label>
+      <div class="pair">
+        <label class="eu-field">
+          <span class="eu-label">Capital</span>
+          <input class="eu-input" value={edits.capital ?? source.capital ?? ''} oninput={(event) => (edits.capital = event.currentTarget.value)} maxlength="80" autocomplete="off" />
+        </label>
+        <label class="eu-field">
+          <span class="eu-label">Motto</span>
+          <input class="eu-input" value={edits.motto ?? source.motto ?? ''} oninput={(event) => (edits.motto = event.currentTarget.value)} maxlength="200" autocomplete="off" />
+        </label>
+      </div>
+    </section>
+
+    <section class="eu-card" aria-labelledby="shape-title">
+      <h2 class="eu-card-title" id="shape-title"><span class="eu-step">2</span><Icon icon={faSliders} /> The card</h2>
+      <label class="eu-field">
+        <span class="eu-label">Format</span>
+        <select class="eu-select" bind:value={format} aria-describedby="format-help">
+          {#each FORMATS as entry (entry.id)}
+            <option value={entry.id}>{entry.name} · {entry.width} × {entry.height}</option>
+          {/each}
+        </select>
+        <span class="eu-help" id="format-help">Where the card is going decides its shape. For a wiki, the infobox is under Export.</span>
+      </label>
+
+      <fieldset class="options">
+        <legend class="eu-label">Layout</legend>
+        <div class="eu-row">
+          {#each LAYOUTS as entry (entry.id)}
+            <label class="eu-pill" data-tip={entry.about}>
+              <input type="radio" name="layout" value={entry.id} bind:group={layoutId} />
+              <span class="eu-check"><Icon icon={faCheck} /></span>
+              {entry.name}
+            </label>
+          {/each}
+        </div>
+      </fieldset>
+
+      <fieldset class="options">
+        <legend class="eu-label">Card colours</legend>
+        <div class="eu-row">
+          {#each THEMES as entry (entry.id)}
+            <label class="eu-pill">
+              <input type="radio" name="theme" value={entry.id} bind:group={theme} />
+              <span class="eu-check"><Icon icon={faCheck} /></span>
+              {entry.name}
+            </label>
+          {/each}
+        </div>
+      </fieldset>
+    </section>
+
+    <section class="eu-card" aria-labelledby="sections-title">
+      <h2 class="eu-card-title" id="sections-title">
+        <Icon icon={faListCheck} /> In the profile <span class="eu-count">{filled} of {SECTIONS.length}{gold ? ', the full set' : ''}</span>
+      </h2>
+      <p class="eu-help">What the card has to go on, and where the rest comes from.</p>
       <ul class="sections">
         {#each SECTIONS as section (section)}
           {@const there = data.filled.includes(section)}
@@ -296,7 +336,7 @@
             {#if there}
               <span class="eu-muted">on the card</span>
             {:else if section === 'identity'}
-              <span class="eu-muted">type it in below</span>
+              <span class="eu-muted">type it in above</span>
             {:else if tool}
               <a href={tool.href} data-same-tab>Make it in {tool.name}</a>
             {:else}
@@ -308,51 +348,11 @@
     </section>
   </form>
 
-  <section class="result" aria-labelledby="result-title">
-    {#if asWiki}
-      <div class="eu-row heading">
-        <h2 id="result-title" class="eu-kicker">{name}: wiki infobox</h2>
-        <span class="eu-data eu-muted">{wiki.lines} {wiki.lines === 1 ? 'field' : 'fields'}</span>
-      </div>
-
-      {#if wiki.named}
-        <!-- Focusable, so the keyboard can scroll it. -->
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <pre class="eu-data eu-scroll wikitext" tabindex="0" aria-label="The infobox as wikitext">{wiki.wikitext}</pre>
-
-        <div class="eu-row">
-          <button type="button" class="eu-btn eu-btn--primary" data-click="bounce" onclick={copyWikitext}>
-            <Icon icon={copied ? faCheck : faCopy} />
-            {copied ? 'Copied' : 'Copy wikitext'}
-          </button>
-          {#each wiki.files as file (file.kind)}
-            <button type="button" class="eu-btn" data-click="bounce" onclick={() => saveFile(file)}>
-              <Icon icon={faDownload} />
-              {file.kind === 'flag' ? 'Flag for the wiki' : 'Arms for the wiki'}
-            </button>
-          {/each}
-        </div>
-
-        <p class="eu-help note">
-          Paste it at the top of your nation's page on IIWiki.
-          {#if wiki.files.length}
-            The {wiki.files.length === 1 ? 'download carries the name' : 'downloads carry the names'} the infobox asks for, such as “{wiki.files[0]?.name}”: upload {wiki.files.length === 1 ? 'it as it is' : 'them as they are'}.
-          {/if}
-          {#if wiki.wanted.length}
-            The infobox also asks for {wiki.wanted.map((file) => `“${file}”`).join(' and ')}: upload a picture of your own under {wiki.wanted.length === 1 ? 'that name' : 'each name'}, or take {wiki.wanted.length === 1 ? 'its' : 'their'} lines out.
-          {/if}
-          {#if tools.wiki}
-            <a href={tools.wiki.href} data-same-tab>{tools.wiki.name} writes the rest of the page.</a>
-          {/if}
-        </p>
-      {:else}
-        <p class="eu-help note">Give the nation a name first: the infobox, and the pictures that go with it, are named after it.</p>
-      {/if}
-    {:else}
-      <div class="eu-row heading">
-        <h2 id="result-title" class="eu-kicker">{name}: {size.name.toLowerCase()}</h2>
-        <span class="eu-data eu-muted">{size.width} × {size.height}</span>
-      </div>
+  <div class="result">
+    <section class="eu-card" aria-labelledby="result-title">
+      <h2 class="eu-card-title" id="result-title">
+        <Icon icon={faIdCard} /> {name}: {size.name.toLowerCase()} <span class="eu-count">{size.width} × {size.height}</span>
+      </h2>
 
       <div class="table">
         {#key dealt}
@@ -363,44 +363,85 @@
         {/key}
       </div>
 
+      <!-- The picture itself, to keep: beside the picture. -->
       <div class="eu-row">
-        <button type="button" class="eu-btn eu-btn--primary" data-click="bounce" onclick={() => save('image/png')}><Icon icon={faDownload} /> PNG</button>
-        <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/webp')}><Icon icon={faDownload} /> WebP</button>
+        <span class="eu-help">Download as</span>
+        <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/png')}><Line icon={lineDownloadOutline} /> PNG</button>
+        <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/webp')}><Line icon={lineDownloadOutline} /> WebP</button>
       </div>
-    {/if}
 
-    <ShareButtons
-      url={shareUrl}
-      title={title(data)}
-      text={`${summary(data)} Made with ${siteName}.`}
-      {forumBody}
-      description={() => description}
-      picture={() => cardPicture(placed, data, themes[theme])}
-      heading={`Share ${name}`}
-      said={{ link: 'Link copied: the whole card is in it.', picture: 'Picture copied, at its full size.' }}
-    />
+      <details class="words">
+        <summary>The card in words</summary>
+        <p class="eu-muted description">{description}</p>
+      </details>
+    </section>
 
-    {#if link.verdict === 'too-long'}
-      <p class="eu-help note">
-        This card is too big for a link ({link.length.toLocaleString('en-GB')} characters; the most that travels well is 8,000).
-        {#if link.lighter}
-          Copy link gives a link without {leftOut}; everything else is in it.
-        {:else}
-          Copy link gives the plain address.
-        {/if}
-        The picture and the profile file carry the whole card.
-      </p>
-    {:else if link.verdict === 'long'}
-      <p class="eu-help note">This card's link is long ({link.length.toLocaleString('en-GB')} characters). It works, but some apps cut long links short; the picture always arrives whole.</p>
-    {:else}
-      <p class="eu-help note">The link holds the whole card. The profile file carries your nation from one Eurth tool to the next.</p>
-    {/if}
+    <!-- Two cards, as the suite has it: "Save & share" keeps the card or passes it on; "Export"
+         hands it over as text, in the formats other places take. -->
+    <section class="eu-card" aria-labelledby="share-title">
+      <h2 class="eu-card-title" id="share-title"><Icon icon={faShareNodes} /> Save &amp; share</h2>
+      <ShareButtons
+        url={shareUrl}
+        title={title(data)}
+        text={`${summary(data)} Made with ${siteName}.`}
+        {forumBody}
+        description={() => description}
+        markdown={() => markdown(data, shareUrl)}
+        picture={() => cardPicture(placed, data, themes[theme])}
+        heading={`Share ${name}`}
+        said={{ link: 'Link copied: the whole card is in it.', picture: 'Picture copied, at its full size.' }}
+      >
+        <ProfileButtons profile={saved} onload={loaded} onerror={refused} />
+      </ShareButtons>
 
-    <details class="words">
-      <summary>The card in words</summary>
-      <p class="eu-muted description">{description}</p>
-    </details>
-  </section>
+      {#if link.verdict === 'too-long'}
+        <p class="eu-help">
+          This card is too big for a link ({link.length.toLocaleString('en-GB')} characters; the most that travels well is 8,000).
+          {#if link.lighter}
+            Copy link gives a link without {leftOut}; everything else is in it.
+          {:else}
+            Copy link gives the plain address.
+          {/if}
+          The picture and the profile file carry the whole card. Nothing is kept in this browser.
+        </p>
+      {:else if link.verdict === 'long'}
+        <p class="eu-help">
+          This card's link is long ({link.length.toLocaleString('en-GB')} characters). It works, but some apps cut long links short; the picture always arrives
+          whole, and the profile file carries your nation from one Eurth tool to the next. Nothing is kept in this browser.
+        </p>
+      {:else}
+        <p class="eu-help">The link holds the whole card, so it brings this card back exactly. The profile file carries your nation from one Eurth tool to the next. Nothing is kept in this browser.</p>
+      {/if}
+    </section>
+
+    <section class="eu-card" aria-labelledby="export-title">
+      <h2 class="eu-card-title" id="export-title"><Icon icon={faFileExport} /> Export</h2>
+      <ExportPanel name={`${fileSlug(name, 'nation')}-card`} {formats} />
+
+      {#if wiki.named && (wiki.files.length || wiki.wanted.length)}
+        <div class="eu-row">
+          <span class="eu-help">For the wiki</span>
+          {#each wiki.files as file (file.kind)}
+            <button type="button" class="eu-btn" data-click="bounce" onclick={() => saveFile(file)}>
+              <Line icon={lineDownloadOutline} />
+              {file.kind === 'flag' ? 'Flag' : 'Arms'}
+            </button>
+          {/each}
+        </div>
+        <p class="eu-help">
+          {#if wiki.files.length}
+            The wiki infobox asks for its pictures by name. {wiki.files.length === 1 ? 'This download carries its name' : 'These downloads carry their names'}, such as “{wiki.files[0]?.name}”: upload {wiki.files.length === 1 ? 'it to IIWiki as it is' : 'them to IIWiki as they are'}.
+          {/if}
+          {#if wiki.wanted.length}
+            It also asks for {wiki.wanted.map((file) => `“${file}”`).join(' and ')}: upload a picture of your own under {wiki.wanted.length === 1 ? 'that name' : 'each name'}, or take {wiki.wanted.length === 1 ? 'its' : 'their'} lines out.
+          {/if}
+          {#if tools.wiki}
+            <a href={tools.wiki.href} data-same-tab>{tools.wiki.name} writes the rest of the page.</a>
+          {/if}
+        </p>
+      {/if}
+    </section>
+  </div>
 </div>
 
 <style>
@@ -412,11 +453,10 @@
   }
 
   .controls {
+    display: flex;
+    flex-direction: column;
     gap: var(--space-4);
-  }
-
-  .sections-block {
-    gap: var(--space-2);
+    min-width: 0;
   }
 
   .sections {
@@ -475,17 +515,8 @@
   .result {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-4);
     min-width: 0;
-  }
-
-  .heading {
-    justify-content: space-between;
-    align-items: baseline;
-  }
-
-  .heading h2 {
-    margin: 0;
   }
 
   /* The table the card is dealt onto. */
@@ -494,7 +525,7 @@
     justify-content: center;
     padding: var(--space-4);
     border-radius: var(--radius-md);
-    background: var(--surface-raised);
+    background: var(--surface);
     perspective: 1600px;
     overflow: hidden;
   }
@@ -544,21 +575,6 @@
     }
   }
 
-  .note {
-    margin: 0;
-  }
-
-  /* Wikitext is shown as it will be pasted: one parameter a line, never wrapped. */
-  .wikitext {
-    max-height: min(72vh, 46rem);
-    margin: 0;
-    padding: var(--space-3);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    overflow: auto;
-    white-space: pre;
-  }
 
   .words summary {
     display: inline-flex;
@@ -578,9 +594,19 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
-    /* On a phone the card comes first: it is what the visitor came for. */
+    /* On a phone the card comes first: it is what the visitor came for. Then the settings,
+       and only then the ways to take the card away, so loading a profile is never a long
+       scroll off. The result's cards join the page's one column to be put in that order. */
     .result {
+      display: contents;
+    }
+
+    .result > :first-child {
       order: -1;
+    }
+
+    .result > :not(:first-child) {
+      order: 1;
     }
   }
 </style>

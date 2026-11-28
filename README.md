@@ -8,10 +8,10 @@ What's planned, what each release added and exactly where work stands is in the 
 
 ## Use
 
-1. Press **Load profile** and pick your nation's `.eurth.json` file, or drop it anywhere on the page. No profile yet? Type a name, a capital and a motto: that is a card already.
+1. Press **Load profile** and pick your nation's `.eurth.json` file, or drop it anywhere on the page. No profile yet? Type a name, a capital and a motto: that is a card already. Or press **Random** for an invented nation's card.
 2. Choose a **format** (link preview 1200 x 630, square 1080 x 1080, portrait 1080 x 1350, story 1080 x 1920, pin 1000 x 1500 or wide 1600 x 900), one of three **layouts** (Classic, Banner, Ledger) and the card's colours (Night or Light).
-3. Take it away: download the picture as **PNG** or **WebP**, or copy the link, the picture or the description. **Save profile** writes the name, capital and motto you typed back into your profile file.
-4. For a wiki, choose the format **Wiki infobox**: the same facts as `{{Infobox country}}` wikitext for IIWiki, the same as wiki.eurth.org writes, with **Copy wikitext** and the flag and arms as files under the names the infobox asks for.
+3. Take it away. The picture downloads as **PNG** or **WebP**, beside the card. **Save & share** has Copy link, Share, Copy picture, Copy description, Copy Markdown and the profile's Load and Save; **Save profile** writes the name, capital and motto you typed back into your profile file.
+4. **Export** has the card as text: Markdown for the Eurth forum, the **wiki infobox** (`{{Infobox country}}` wikitext for IIWiki, the same as wiki.eurth.org writes, with the flag and arms as files under the names the infobox asks for) and JSON.
 
 The card fills from whatever the profile holds. The list beside it shows which of the sixteen sections are there and, for each one that isn't, the tool that fills it. A profile with every section filled earns a gold edge.
 
@@ -31,9 +31,9 @@ npm run build        # the static site, into dist/
 npm test             # the card's own tests and the suite's checks (they read dist/)
 npm run axe          # accessibility: every page, both themes
 npm run smoke        # the built site in real Chrome: headers, themes, nothing stored, offline
-npm run exports      # every format in every layout, as PNG and WebP, at its exact size, and the wiki infobox (needs Chrome)
+npm run exports      # every format in every layout, as PNG and WebP, at its exact size; Export, the wiki infobox and Random (needs Chrome)
 npm run preview      # the built site with its real headers (wrangler dev)
-npm run images       # icons and the sharing image, after changing the card's look
+npm run images       # icons and the sharing image, after changing the mark or the card's look
 npm run sheet        # every card for the example nations on one page, in out/
 ```
 
@@ -46,11 +46,13 @@ Where things are:
   - `formats.ts`, `layout.ts`: the six formats and three layouts, as placed boxes.
   - `render.ts`, `describe.ts`: the boxes as one SVG; the card in words.
   - `link.ts`: the card in its link (`?c=1.…`). `edit.ts`: the three fields Card may change.
+  - `random.ts`: an invented nation, for the Random button. `markdown.ts`: the card as Markdown and as JSON.
   - `infobox.ts`: the card as a wiki infobox. `wiki/` holds Wiki's own writer, copied from eurth-wiki (see the third rule below).
   - `examples.ts`: four invented nations.
 - `src/tool/`: the tool itself (`Card.svelte`), the browser's text measure, and the picture maker.
 - `src/pages/`: the card maker, the guide, the glossary, the examples and the 404 page. `src/content/`: the guide's and the glossary's words, as data.
-- `src/site/build.ts`: what the pages hand the tool at build time: the card's colours from the suite's tokens, and the tools that have launched.
+- `src/site/`: what the pages need at build time. `build.ts`: the card's colours from the suite's tokens, and the tools that have launched. `pictures.ts`: the cards drawn into the guide, the glossary and the examples.
+- `src/assets/mark.svg`: Card's own mark, a gold-edged fact card flying the Eurth yurt. It is the favicon, the home-screen icon and the mark on the sharing image (`npm run images`).
 - `tests/`: `shell.test.js` runs the checks every Eurth tool runs; the rest are Card's own.
 - `tools/`: the contact sheet, the export check, the sharing image, and `measure-preview/` (below).
 - `eurth.config.mjs`: the tool's name, address, title and pages. Build time only.

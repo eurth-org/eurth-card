@@ -1,15 +1,24 @@
 ---
 // The guide: how to fill a nation's profile across the tools, and what each part does for the
-// card. The tool-by-tool part is made from the tools that have launched when the site is built,
-// so the page never mentions a tool before its door opens.
+// card. Its pictures are cards drawn at build time by the maker's own code, each opening in the
+// maker. The tool-by-tool part is made from the tools that have launched when the site is
+// built, so the page never mentions a tool before its door opens.
 import { article, launchedTools, ref, wikipedia } from '@eurth/style/build';
+import Figure from '@eurth/style/components/Figure.astro';
+import Line from '@eurth/style/components/Line.astro';
+import Note from '@eurth/style/components/Note.astro';
 import Page from '@eurth/style/components/Page.astro';
+import PageHead from '@eurth/style/components/PageHead.astro';
+import Toc from '@eurth/style/components/Toc.astro';
+import { lineEdit } from '@eurth/style/line';
 import { site } from '../../eurth.config.mjs';
-import { FORMATS } from '../card/formats.ts';
+import mark from '../assets/mark.svg?raw';
+import { FORMATS, LAYOUTS } from '../card/formats.ts';
 import { SECTION_LABEL } from '../card/model.ts';
 import { FORMAT_USES, TOOL_PARTS } from '../content/guide.ts';
+import { cardArt, exampleCard, partCard } from '../site/pictures.ts';
 
-const updated = '2026-11-15';
+const updated = '2026-11-28';
 const headline = 'How to fill a nation profile, tool by tool';
 const description = 'How a nation profile is filled across the Eurth tools, what each part adds to the country fact card, and how to share the card. With sources.';
 
@@ -18,18 +27,47 @@ const parts = TOOL_PARTS.flatMap((part) => {
   const tool = launched.get(part.tool);
   return tool && tool.id !== site.id ? [{ ...part, name: tool.name, href: ref(tool.url, site.host) }] : [];
 });
+
+// One invented nation, Calderwyn, at each stage of its profile.
+const full = exampleCard('calderwyn');
+const art = {
+  head: await cardArt(full),
+  name: await cardArt(partCard('calderwyn', [])),
+  early: await cardArt(partCard('calderwyn', ['identity', 'flag', 'stats'])),
+  preview: await cardArt(exampleCard('teland')),
+  portrait: await cardArt(exampleCard('teland'), { format: 'portrait' }),
+  gold: await cardArt(full, { theme: 'light' }),
+  layouts: await Promise.all(LAYOUTS.map(async (entry) => ({ ...entry, art: await cardArt(exampleCard('vantmoor'), { format: 'square', layout: entry.id }) }))),
+};
+
+const sections = [
+  { id: 'profile-file', label: 'The profile file' },
+  { id: 'start-small', label: 'Start small' },
+  { id: 'shows-first', label: 'What the card shows first' },
+  ...(parts.length > 0 ? [{ id: 'tool-by-tool', label: 'Tool by tool' }] : []),
+  { id: 'every-section', label: 'Every section filled' },
+  { id: 'format', label: 'Choosing a format' },
+  { id: 'sharing', label: 'Sharing a card' },
+  { id: 'sources', label: 'Sources' },
+];
 ---
 
 <Page site={site} title={headline} description={description} crumbs={[{ name: 'Guide', path: '/guide/' }]} jsonld={[article(site, { headline, path: '/guide/', description, updated })]}>
-  <article class="eu-prose">
-    <p class="eu-kicker">Guide</p>
-    <h1>{headline}</h1>
-    <p class="eu-lead">
-      A country fact card is the last page of a long piece of work: the flag, the government, the numbers, the history. This guide says where each part comes from
-      and what it does for the card.
-    </p>
+  <!-- Card's own mark in front of its name: a fact card with a gold edge, flying the Eurth yurt. -->
+  <Fragment slot="mark" set:html={mark} />
+  <PageHead
+    site={site}
+    kicker="Guide"
+    title={headline}
+    updated={updated}
+    lead="A country fact card is the last page of a long piece of work: the flag, the government, the numbers, the history. This guide says where each part comes from and what it does for the card."
+  >
+    <img slot="art" src={art.head.src} alt={art.head.alt} width={art.head.width} height={art.head.height} />
+  </PageHead>
 
-    <h2>The profile file</h2>
+  <div class="eu-article">
+    <article class="eu-prose">
+    <h2 id="profile-file">The profile file</h2>
     <p>
       Eurth's tools are separate sites with no accounts, and none of them stores anything. What joins them is one small file, named after your nation and ending in
       <code>.eurth.json</code>: the <a href="/glossary/#profile-file">profile file</a>. Each tool fills in its own <a href="/glossary/#section">section</a> and
@@ -40,24 +78,41 @@ const parts = TOOL_PARTS.flatMap((part) => {
       and a motto here, and everything else is the work of the tool that owns it.
     </p>
 
-    <h2>Start small</h2>
+    <h2 id="start-small">Start small</h2>
     <p>
       A card does not wait for a finished nation. A name alone makes a card, set large in the middle. Add a flag and the card has a face. Add the population and
       the form of government and it reads like an entry in an almanac. Each section you fill moves the card on, and at every stage it looks finished: nothing is
       left as an empty box.
     </p>
+    <div class="eu-figures">
+      <Figure caption="A name alone: one section's worth of profile, and already a card.">
+        <a href={art.name.href}><img src={art.name.src} alt={art.name.alt} width={art.name.width} height={art.name.height} loading="lazy" /></a>
+      </Figure>
+      <Figure caption="The same nation three sections in: names, a flag and the numbers.">
+        <a href={art.early.href}><img src={art.early.src} alt={art.early.alt} width={art.early.width} height={art.early.height} loading="lazy" /></a>
+      </Figure>
+    </div>
+    <Note>Every picture here opens in the card maker, so you can change it and see for yourself. No nation yet? Random deals an invented one.</Note>
     <p>
       If you only have an evening, give it to three things: the names and the capital, the flag, and the two numbers everyone asks for, population and
       <a href="/glossary/#gdp">GDP</a>.
     </p>
 
-    <h2>What the card shows first</h2>
+    <h2 id="shows-first">What the card shows first</h2>
     <p>
       Six <a href="/glossary/#key-facts">key facts</a> come before all others: capital, population, government, head of state, GDP and currency. Then the
       <a href="/glossary/#seat-chart">seat chart</a>, then the <a href="/glossary/#timeline-strip">timeline</a>, then whatever else the profile holds. A link
       preview has room for the six facts, the chart and a strip of history; a story has room for twelve facts and the parties' names. When a format runs short,
       the card drops the extras first and the key facts last, and it draws things a little closer together before it lets a key fact go.
     </p>
+    <div class="eu-figures">
+      <Figure caption="A link preview: the six key facts, the seats and a strip of history.">
+        <a href={art.preview.href}><img src={art.preview.src} alt={art.preview.alt} width={art.preview.width} height={art.preview.height} loading="lazy" /></a>
+      </Figure>
+      <Figure caption="The same card as a portrait: more room, so more facts and the parties by name.">
+        <a href={art.portrait.href}><img src={art.portrait.src} alt={art.portrait.alt} width={art.portrait.width} height={art.portrait.height} loading="lazy" /></a>
+      </Figure>
+    </div>
     <p>
       Some facts the card works out for itself. With a population and an area it gives the <a href="/glossary/#density">density</a>; with a population and a GDP
       it gives GDP per person. It never says the same thing twice: a president who also heads the government is named once, and the largest city is left out when
@@ -67,7 +122,7 @@ const parts = TOOL_PARTS.flatMap((part) => {
     {
       parts.length > 0 && (
         <>
-          <h2>Tool by tool</h2>
+          <h2 id="tool-by-tool">Tool by tool</h2>
           <p>Each tool, in the order they opened, and what its part of the profile adds to the card.</p>
           {parts.map((part) => (
             <>
@@ -86,13 +141,16 @@ const parts = TOOL_PARTS.flatMap((part) => {
       )
     }
 
-    <h2>Every section filled</h2>
+    <h2 id="every-section">Every section filled</h2>
     <p>
       A profile with all sixteen sections filled earns its card a <a href="/glossary/#gold-edge">gold edge</a>: a double line round the whole card. It is the only
       thing on a card that the nation did not write itself.
     </p>
+    <Figure caption="All sixteen sections, and the gold edge that comes with them. This one is in the Light colours.">
+      <a href={art.gold.href}><img src={art.gold.src} alt={art.gold.alt} width={art.gold.width} height={art.gold.height} loading="lazy" /></a>
+    </Figure>
 
-    <h2>Choosing a format</h2>
+    <h2 id="format">Choosing a format</h2>
     <p>The same card comes in six shapes. Pick the one that fits where it is going.</p>
     <dl>
       {
@@ -110,8 +168,23 @@ const parts = TOOL_PARTS.flatMap((part) => {
       There are three <a href="/glossary/#layout">layouts</a>. Classic is the all-rounder. Banner suits a nation with a flag worth showing large. Ledger suits a
       nation with a lot to say, and looks most like an official document.
     </p>
+    <div class="eu-figures">
+      {
+        art.layouts.map((entry) => (
+          <Figure caption={`${entry.name}. ${entry.about}`}>
+            <a href={entry.art.href}>
+              <img src={entry.art.src} alt={entry.art.alt} width={entry.art.width} height={entry.art.height} loading="lazy" />
+            </a>
+          </Figure>
+        ))
+      }
+    </div>
 
-    <h2>Sharing a card</h2>
+    <h2 id="sharing">Sharing a card</h2>
+    <p>
+      A card leaves the maker in three ways: its picture, downloaded beside the card; Save &amp; share, for the link, the clipboard and the profile file; and
+      Export, for the card as text.
+    </p>
     <p>
       <strong>The link.</strong> Copy link gives an address that holds the whole card, compressed. Anyone who opens it sees your card and can change the format for
       themselves. Nothing is stored anywhere, so the link is long: a full nation takes about 1,400 characters. A card with a very detailed flag or coat of arms can
@@ -127,23 +200,17 @@ const parts = TOOL_PARTS.flatMap((part) => {
     </p>
     <p>
       <strong>On the Eurth forum.</strong> Share opens a new topic with the card's name, its key facts and its link already written. Add the picture and post it
-      in your nation's factbook.
+      in your nation's factbook. For the whole card in words, Copy Markdown gives the facts as a table, the seats and the history, ready to paste into a post.
     </p>
     <p>
-      <strong>On a wiki.</strong> A wiki page wants an <a href="/glossary/#infobox">infobox</a>, not a picture of one. Choose the format Wiki infobox and Card
+      <strong>On a wiki.</strong> A wiki page wants an <a href="/glossary/#infobox">infobox</a>, not a picture of one. Under Export, choose Wiki infobox and Card
       writes the same facts as <a href="/glossary/#wikitext">wikitext</a>: copy it and paste it at the top of your nation's page on IIWiki. Then upload the flag
-      and the coat of arms there. Their downloads already carry the file names the infobox asks for, so the pictures appear as soon as they are uploaded. The
-      infobox also asks for a map, the one picture no tool draws yet: upload your own under the name given, or take its lines out. A card can still go further
-      down the page as a picture, with the description as its caption.
+      and the coat of arms there. Their downloads, beside the export, already carry the file names the infobox asks for, so the pictures appear as soon as they
+      are uploaded. The infobox also asks for a map, the one picture no tool draws yet: upload your own under the name given, or take its lines out. A card can
+      still go further down the page as a picture, with the description as its caption.
     </p>
 
-    <h2>Try it</h2>
-    <p>
-      Open the <a href="/">card maker</a> and load your profile, or look at the <a href="/examples/">examples</a> first. When the card looks right, give the nation
-      a world: <a href={ref('https://eurth.org', site.host)}>Eurth</a> has one for it to live in.
-    </p>
-
-    <h2>Sources</h2>
+    <h2 id="sources">Sources</h2>
     <ul>
       <li><a href={ref('https://ogp.me/', site.host)}>The Open Graph protocol</a>: the tags that link previews are built from.</li>
       <li><a href={wikipedia('Infobox', site.host)}>Infobox</a>, Wikipedia: the box of key facts that a fact card descends from.</li>
@@ -154,6 +221,18 @@ const parts = TOOL_PARTS.flatMap((part) => {
       <li><a href={wikipedia('Demonym', site.host)}>Demonym</a> and <a href={wikipedia('Head of state', site.host)}>Head of state</a>, Wikipedia.</li>
       <li><a href={wikipedia('Gross domestic product', site.host)}>Gross domestic product</a>, Wikipedia: what GDP counts and what it leaves out.</li>
     </ul>
-    <p class="eu-muted">Last updated <time datetime={updated}>15 November 2026</time>.</p>
-  </article>
+    </article>
+    <Toc items={sections} />
+  </div>
+
+  <div class="eu-next">
+    <div class="eu-next-words">
+      <h2>Try it</h2>
+      <p>
+        Open the card maker and load your profile, or look at the <a href="/examples/">examples</a> first. When the card looks right, give the nation a world:
+        <a href={ref('https://eurth.org', site.host)}>Eurth</a> has one for it to live in.
+      </p>
+    </div>
+    <a class="eu-btn eu-btn--primary" href="/"><Line icon={lineEdit} /> Open the card maker</a>
+  </div>
 </Page>
