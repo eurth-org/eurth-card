@@ -13,3 +13,4 @@ Every numbered point from the reviews, and the release that did it. The releases
 | 7 | Lines of its own in "With thanks" (eurth-card#1, 1.9.0) | 1.0.0 |
 | 8 | line-md icons where something happens: the downloads (eurth-card#1, 1.4.0) | 1.0.0 |
 | 9 | Pictures named for what the browser made, with `pictureFilename()` (the handbook of 1.3.0) | 1.0.0 |
+| 10 | "Can you orchestrate each tool writing its own description?" (Stijn, 2 December 2026): the About window says what Card does in Card's own words, `about` in `eurth.config.mjs`; Card has no keyboard shortcuts of its own, so no `keys` (the handbook of 1.15.0) | 1.0.0 |
