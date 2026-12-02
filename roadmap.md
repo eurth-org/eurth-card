@@ -56,6 +56,7 @@ The first version, as it stands in the repository.
 - **Delight.** The card is dealt onto the table and flips, with a soft sound if sound is on and nothing for reduced motion. A profile with all sixteen sections filled earns a gold edge, the count "16 of 16", and "A complete nation. The wurld salutes you."
 - **Pages.** The card maker, in numbered sections; a guide to filling a profile tool by tool, with a contents column and cards drawn at each stage; a glossary of 26 terms, ten of them with a picture; and four example nations as tiles. Every picture is drawn when the site is built, by the maker's own code, and opens in the maker.
 - **A mark of its own.** A gold-edged fact card, dealt over another, flying the Eurth yurt: in front of the name on every page, and as the favicon, the home-screen icon and the mark on the sharing image.
+- **About, in Card's own words.** The About window that comes with every page (@eurth/style 1.15) says what Card does in two paragraphs written for it (`about` in `eurth.config.mjs`), where the search description stood in before. Card has no keyboard shortcuts of its own, so the window lists only the suite's two. Added on 2 December 2026.
 - **Link previews** use the site's generic picture: drawing one for each card costs ten times what the Workers Free plan allows.
 
 ## Not planned
