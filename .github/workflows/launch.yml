@@ -1,15 +1,46 @@
-# Opens the door: builds on the evening before, waits for the time in LAUNCH_AT, deploys.
-# Card's door is 24 December 2026 at 00:00 in Brussels, so the run starts at 22:30 UTC on the
-# 23rd. Run it by hand if the scheduled run hasn't started by 22:45 UTC.
+# Opens the door, on the minute: builds, waits for the time in LAUNCH_AT, deploys.
+#
+# It starts itself. GitHub starts scheduled runs hours late, so this is scheduled every half hour
+# from a day and a half before the door to half a day after it; whichever run comes first inside
+# the last day holds the door (handing on to a fresh run every five hours) and opens it on time.
+# The other runs see the door is held, or open, and stop without an error.
+#
+# Card's door is 24 December 2026 at 00:00 in Brussels, which is 23:00 UTC on the 23rd: the
+# cron lines run from noon on the 22nd to noon on the 24th (UTC; minute hour day month).
+#
+# Nothing to do by hand. To rehearse it in five minutes, with a pretend door and no deploy:
+#   gh workflow run launch.yml -f rehearsal=+4
 # Once the tool is live, delete this file: CI and the nightly run take over.
 name: Launch
+run-name: Launch${{ inputs.rehearsal && ' (a rehearsal)' || '' }}
 
 on:
   schedule:
-    - cron: '30 22 23 12 *'
+    - cron: '7,37 12-23 22 12 *'
+    - cron: '7,37 * 23 12 *'
+    - cron: '7,37 0-11 24 12 *'
   workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: 'Only to rehearse: +4 for a pretend door four minutes away. Nothing is launched. Leave empty for the real launch.'
+        type: string
+        default: ''
+      relay:
+        description: 'Set by the workflow itself, when one run hands the door to the next. Leave empty.'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
 
 jobs:
   launch:
+    permissions:
+      contents: read
+      # To start the run that takes the door over, and nothing more.
+      actions: write
     uses: eurth-org/eurth-style/.github/workflows/tool-launch.yml@v1
+    with:
+      rehearsal: ${{ inputs.rehearsal }}
+      relay: ${{ inputs.relay }}
     secrets: inherit
