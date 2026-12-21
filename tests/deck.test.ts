@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import { CONTINENTS, STYLES, arcaneStats, continentOf, holoStats, linearRating, logRating, ratings, styleOf, traits, trumpRows } from '../src/card/deck.ts';
+import { DECK_HEIGHT, DECK_WIDTH, renderDeck } from '../src/card/deck-render.ts';
+import { EXAMPLES } from '../src/card/examples.ts';
+import type { CardData } from '../src/card/model.ts';
+import { readCard } from '../src/card/read.ts';
+
+const card = (extra: Partial<CardData>): CardData => ({ name: 'Testland', filled: ['identity'], ...extra });
+const examples = EXAMPLES.map((example) => readCard(example.profile as never));
+
+describe('styles and continents', () => {
+  it('knows three styles and falls back to the fact card', () => {
+    expect(STYLES.map((style) => style.id)).toEqual(['holo', 'arcane', 'trumps']);
+    expect(styleOf('arcane')).toBe('arcane');
+    expect(styleOf('nonsense')).toBe('fact');
+    expect(styleOf(undefined)).toBe('fact');
+  });
+
+  it('has seven continents with distinct two-letter badges', () => {
+    const ids = CONTINENTS.map((continent) => continent.id);
+    expect(ids).toEqual(['AR', 'AL', 'AU', 'MA', 'EU', 'TH', 'AN']);
+    expect(new Set(ids).size).toBe(7);
+    expect(continentOf('MA')?.name).toBe('Marenesia');
+    expect(continentOf('XX')).toBeUndefined();
+  });
+});
+
+describe('ratings from fixed bands', () => {
+  it('stays between 1 and 10, whatever the number', () => {
+    for (const value of [0, -5, 1, 1e3, 1e5, 1e7, 1e9, 1e15, Number.NaN]) {
+      const rating = logRating(value, 1e5, 1e9);
+      expect(rating).toBeGreaterThanOrEqual(1);
+      expect(rating).toBeLessThanOrEqual(10);
+    }
+    expect(logRating(1e5, 1e5, 1e9)).toBe(1);
+    expect(logRating(1e9, 1e5, 1e9)).toBe(10);
+    expect(linearRating(68, 50, 86)).toBe(6);
+  });
+
+  it('judges each card on its own: the same number always gets the same rating', () => {
+    const a = ratings(card({ population: 12_500_000 }));
+    const b = ratings(card({ population: 12_500_000, areaKm2: 9_000_000 }));
+    expect(a.population).toBe(b.population);
+  });
+
+  it('leaves out what the profile lacks', () => {
+    expect(ratings(card({}))).toEqual({});
+  });
+});
+
+describe('traits', () => {
+  it('come from fixed thresholds', () => {
+    const rich = traits(card({ population: 1_000_000, gdpUsd: 80_000_000_000 }));
+    expect(rich.map((trait) => trait.id)).toContain('wealthy');
+    const crowded = traits(card({ population: 6_000_000, areaKm2: 700 }));
+    expect(crowded.map((trait) => trait.id)).toContain('crowded');
+    expect(traits(card({ house: 'House of Maravel', heir: 'Prince Edric' }))[0]?.id).toBe('dynasty');
+    expect(traits(card({}))).toEqual([]);
+  });
+});
+
+describe('what each style prints', () => {
+  it('monster style: life points from life expectancy, two moves at most', () => {
+    const stats = holoStats(card({ lifeExpectancy: 80.6, activeMilitary: 38_500, gdpUsd: 5.12e11, population: 12_500_000 }));
+    expect(stats.hp).toBe(160);
+    expect(stats.moves).toHaveLength(2);
+    expect(stats.moves.every((move) => move.damage % 10 === 0 && move.damage >= 10 && move.damage <= 100)).toBe(true);
+  });
+
+  it('spell style: a cost of one to five, power and toughness of one to ten', () => {
+    for (const data of examples) {
+      const stats = arcaneStats(data);
+      if (stats.cost !== undefined) expect(stats.cost).toBeGreaterThanOrEqual(1);
+      if (stats.cost !== undefined) expect(stats.cost).toBeLessThanOrEqual(5);
+      for (const value of [stats.power, stats.toughness]) if (value !== undefined) expect(value).toBeGreaterThanOrEqual(1);
+    }
+    expect(arcaneStats(card({ government: 'federal republic' })).typeLine).toBe('Nation — Federal republic');
+  });
+
+  it('stats style: always the same six rows, real numbers or a dash', () => {
+    const rows = trumpRows(card({ population: 48_200_000 }));
+    expect(rows.map((row) => row.label)).toEqual(['Population', 'Area', 'GDP', 'GDP per person', 'Armed forces', 'Life expectancy']);
+    expect(rows[0]?.value).toBe('48.2 million');
+    expect(rows[1]?.value).toBe('—');
+  });
+});
+
+describe('drawing', () => {
+  it('draws every side of every style for every example, at a playing card’s size', () => {
+    for (const data of examples) {
+      for (const style of STYLES) {
+        for (const side of ['front', 'back'] as const) {
+          const drawn = renderDeck(data, { style: style.id, side, continent: 'EU' });
+          expect(drawn.width).toBe(DECK_WIDTH);
+          expect(drawn.height).toBe(DECK_HEIGHT);
+          expect(drawn.svg.startsWith('<svg')).toBe(true);
+          expect(drawn.svg.endsWith('</svg>')).toBe(true);
+          for (const box of drawn.pictures) {
+            expect(box.x).toBeGreaterThanOrEqual(0);
+            expect(box.y).toBeGreaterThanOrEqual(0);
+            expect(box.x + box.w).toBeLessThanOrEqual(DECK_WIDTH);
+            expect(box.y + box.h).toBeLessThanOrEqual(DECK_HEIGHT);
+          }
+        }
+      }
+    }
+  });
+
+  it('puts the flag and arms on the front only', () => {
+    const full = examples[0]!;
+    expect(renderDeck(full, { style: 'holo', side: 'front' }).pictures.map((box) => box.which)).toEqual(['flag', 'arms']);
+    expect(renderDeck(full, { style: 'holo', side: 'back' }).pictures).toEqual([]);
+  });
+
+  it('names the continent in letters, not only in colour', () => {
+    const drawn = renderDeck(examples[0]!, { style: 'trumps', side: 'front', continent: 'MA' });
+    expect(drawn.svg).toContain('>MA</text>');
+  });
+
+  it('escapes everything a profile says', () => {
+    const drawn = renderDeck(card({ name: '<script>alert(1)</script>', motto: '"&\'' }), { style: 'holo', side: 'front' });
+    expect(drawn.svg).not.toContain('<script>');
+    expect(drawn.svg).toContain('&lt;script&gt;');
+  });
+
+  it('can leave the pictures out for a canvas, and still says where they go', () => {
+    const drawn = renderDeck(examples[0]!, { style: 'arcane', side: 'front', pictures: false });
+    expect(drawn.svg).not.toContain('<image');
+    expect(drawn.pictures).toHaveLength(2);
+  });
+});
