@@ -31,18 +31,21 @@ export function styleOf(id: unknown): CardStyle {
 }
 
 /**
- * Eurth's seven continents, with their two-letter badges. The colours are stand-ins until the
- * table on the wiki is copied in: Stijn brings it (21 December 2026). Whatever they become, the
- * badge carries the continent too.
+ * Eurth's seven continents, with their two-letter badges. The colours are the wiki's own: the
+ * table on IIWiki's "Eurth" page gives each continent a CSS colour word (Stijn, 21 December
+ * 2026), and `colour` is that word's value. Argis is white on the wiki; a white card has no
+ * edge, so the card shows it as silver. Several of these are too pale or too dark to stand
+ * beside a pale panel by themselves: deck-render.ts works out an edge and a panel for each
+ * (paletteOf), and the badge carries the continent in letters whatever the colour.
  */
 export const CONTINENTS = [
-  { id: 'AR', name: 'Argis', colour: '#b8862b' },
-  { id: 'AL', name: 'Alharu', colour: '#b5452f' },
-  { id: 'AU', name: 'Aurelia', colour: '#3f7d4a' },
-  { id: 'MA', name: 'Marenesia', colour: '#2c6e9b' },
-  { id: 'EU', name: 'Europa', colour: '#7a5aa6' },
-  { id: 'TH', name: 'Thalassa', colour: '#1f8a8a' },
-  { id: 'AN', name: 'Antargis', colour: '#8d97a3' },
+  { id: 'AR', name: 'Argis', word: 'white', colour: '#c0c0c0' },
+  { id: 'AL', name: 'Alharu', word: 'black', colour: '#000000' },
+  { id: 'AU', name: 'Aurelia', word: 'yellow', colour: '#ffff00' },
+  { id: 'MA', name: 'Marenesia', word: 'blue', colour: '#0000ff' },
+  { id: 'EU', name: 'Europa', word: 'purple', colour: '#800080' },
+  { id: 'TH', name: 'Thalassa', word: 'red', colour: '#ff0000' },
+  { id: 'AN', name: 'Antargis', word: 'cyan', colour: '#00ffff' },
 ] as const;
 
 export type ContinentId = (typeof CONTINENTS)[number]['id'];

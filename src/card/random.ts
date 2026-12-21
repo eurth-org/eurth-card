@@ -191,6 +191,9 @@ export function randomProfile(random: Rng = Math.random): Record<string, unknown
       areaKm2: rounded(logBetween(8_000, 1_500_000)),
       gdpUsd: rounded(population * logBetween(4_000, 70_000)),
       lifeExpectancy: Math.round(between(61, 84) * 10) / 10,
+      // Between one in a thousand and one in fifty under arms, and an economy that mostly grows.
+      activeMilitary: rounded(population * logBetween(0.001, 0.02)),
+      gdpGrowth: Math.round(between(-1.5, 6.5) * 10) / 10,
     };
   }
   if (form.crowned && has(0.9)) profile.dynasty = { house: `House of ${house}`, monarch: head, heir: `${pick(['Prince', 'Princess'])} ${pick(GIVEN)}`, law: pick(['Absolute primogeniture', 'Male-preference primogeniture', 'Elective']) };

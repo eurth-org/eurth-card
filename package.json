@@ -19,6 +19,7 @@
     "images": "node tools/make-images.mjs",
     "deploy": "npm run build && wrangler deploy",
     "sheet": "node --experimental-strip-types --no-warnings tools/contact-sheet.ts",
+    "deck": "node --experimental-strip-types --no-warnings tools/deck-sheet.ts",
     "exports": "node tools/check-exports.mjs"
   },
   "dependencies": {
@@ -28,6 +29,7 @@
     "@fortawesome/free-brands-svg-icons": "^7.3.1",
     "@fortawesome/free-solid-svg-icons": "^7.3.1",
     "astro": "^7.4.12",
+    "hover-tilt": "^1.0.0",
     "svelte": "^5.57.3"
   },
   "devDependencies": {

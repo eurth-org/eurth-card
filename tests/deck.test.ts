@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONTINENTS, STYLES, arcaneStats, continentOf, holoStats, linearRating, logRating, ratings, styleOf, traits, trumpRows } from '../src/card/deck.ts';
-import { DECK_HEIGHT, DECK_WIDTH, renderDeck } from '../src/card/deck-render.ts';
+import { DECK_HEIGHT, DECK_WIDTH, contrast, paletteOf, renderDeck } from '../src/card/deck-render.ts';
 import { EXAMPLES } from '../src/card/examples.ts';
 import type { CardData } from '../src/card/model.ts';
 import { readCard } from '../src/card/read.ts';
@@ -22,6 +22,65 @@ describe('styles and continents', () => {
     expect(new Set(ids).size).toBe(7);
     expect(continentOf('MA')?.name).toBe('Marenesia');
     expect(continentOf('XX')).toBeUndefined();
+  });
+
+  it('takes each continent’s colour from the wiki’s colour word, with Argis as silver', () => {
+    expect(Object.fromEntries(CONTINENTS.map((continent) => [continent.name, continent.word]))).toEqual({
+      Argis: 'white',
+      Alharu: 'black',
+      Aurelia: 'yellow',
+      Marenesia: 'blue',
+      Europa: 'purple',
+      Thalassa: 'red',
+      Antargis: 'cyan',
+    });
+    expect(continentOf('AR')?.colour).toBe('#c0c0c0');
+    expect(continentOf('AN')?.colour).toBe('#00ffff');
+  });
+});
+
+describe('a continent’s colour, made readable', () => {
+  const INK = '#16181d';
+  const INK_MUTED = '#3b4048';
+  const colours = [...CONTINENTS.map((continent) => continent.colour), '#5b6470'];
+
+  it('keeps every word at 7:1 or better on its panel, for every continent and for none', () => {
+    for (const colour of colours) {
+      const palette = paletteOf(colour);
+      expect(contrast(INK, palette.panel), colour).toBeGreaterThanOrEqual(7);
+      expect(contrast(INK_MUTED, palette.panel), colour).toBeGreaterThanOrEqual(7);
+      expect(contrast(INK_MUTED, palette.stripe), colour).toBeGreaterThanOrEqual(7);
+    }
+    expect(contrast('#ffffff', '#1b1c20')).toBeGreaterThanOrEqual(7);
+  });
+
+  it('draws lines and rings that show on paper: 3:1 or better, also for yellow, cyan and silver', () => {
+    for (const colour of colours) {
+      const palette = paletteOf(colour);
+      expect(contrast(palette.edge, '#ffffff'), colour).toBeGreaterThanOrEqual(3);
+      expect(contrast(palette.edge, palette.panel), colour).toBeGreaterThanOrEqual(3);
+      expect(contrast(palette.edge, palette.stripe), colour).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('leaves the frame in the wiki’s own colour, and a strong colour’s lines too', () => {
+    expect(paletteOf('#0000ff').fill).toBe('#0000ff');
+    expect(paletteOf('#0000ff').edge).toBe('#0000ff');
+    expect(paletteOf('#ffff00').fill).toBe('#ffff00');
+    expect(paletteOf('#ffff00').edge).not.toBe('#ffff00');
+  });
+
+  it('never puts a word on the continent’s colour itself', () => {
+    for (const continent of CONTINENTS) {
+      for (const style of STYLES) {
+        for (const side of ['front', 'back'] as const) {
+          const { svg } = renderDeck(examples[0]!, { style: style.id, side, continent: continent.id });
+          const inks = new Set([...svg.matchAll(/<text[^>]* fill="(#[0-9a-f]{6})"/g)].map((found) => found[1]));
+          expect(inks.size, `${continent.id} ${style.id} ${side}`).toBeGreaterThan(0);
+          for (const ink of inks) expect(['#16181d', '#3b4048', '#ffffff'], `${continent.id} ${style.id} ${side}`).toContain(ink);
+        }
+      }
+    }
   });
 });
 
