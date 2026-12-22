@@ -302,33 +302,62 @@ function token(ctx: Ctx, kind: Move['kind'], cx: number, cy: number, r: number):
   );
 }
 
-/** The foil frame and the bright panel inside it. */
+/** A pale plate for words to sit on, with the continent's edge and a white line inside it. */
+function plate(ctx: Ctx, x: number, y: number, w: number, h: number, radius: number, fill = ctx.panel): void {
+  ctx.parts.push(
+    rect(x, y, w, h, fill, `rx="${radius}" stroke="${ctx.edge}" stroke-width="2.5"`),
+    `<rect x="${x + 4}" y="${y + 4}" width="${w - 8}" height="${h - 8}" rx="${Math.max(0, radius - 4)}" fill="none" stroke="${WHITE}" stroke-opacity="0.8" stroke-width="1.5"/>`,
+  );
+}
+
+/** A four-pointed star, as light catches on foil. */
+const glint = (cx: number, cy: number, r: number): string =>
+  `<path d="M${n(cx)} ${n(cy - r)}Q${n(cx + r * 0.12)} ${n(cy - r * 0.12)} ${n(cx + r)} ${n(cy)}Q${n(cx + r * 0.12)} ${n(cy + r * 0.12)} ${n(cx)} ${n(cy + r)}Q${n(cx - r * 0.12)} ${n(cy + r * 0.12)} ${n(cx - r)} ${n(cy)}Q${n(cx - r * 0.12)} ${n(cy - r * 0.12)} ${n(cx)} ${n(cy - r)}z"/>`;
+
+/**
+ * The foil frame and the field inside it: the continent's colour at full strength, crossed by
+ * a lattice, rays of light and a scatter of glints. Words never sit on the field itself: each
+ * block of them gets a pale plate (see plate), so the colour can be loud and the text plain.
+ */
 function holoChrome(ctx: Ctx): void {
-  const { tint, edge, panel } = ctx;
+  const { tint } = ctx;
   gradient(ctx, 'frame', [
-    [0, mix(tint, WHITE, 0.5)],
-    [0.35, tint],
-    [0.7, mix(tint, INK, 0.3)],
-    [1, mix(tint, WHITE, 0.25)],
+    [0, mix(tint, WHITE, 0.6)],
+    [0.16, tint],
+    [0.34, mix(tint, WHITE, 0.78)],
+    [0.5, tint],
+    [0.72, mix(tint, INK, 0.42)],
+    [0.88, tint],
+    [1, mix(tint, WHITE, 0.55)],
   ]);
-  gradient(ctx, 'body', [
-    [0, mix(panel, WHITE, 0.7)],
-    [1, panel],
-  ], true);
-  ctx.defs.push('<clipPath id="inside"><rect x="24" y="24" width="702" height="1002" rx="20"/></clipPath>');
+  gradient(ctx, 'field', [
+    [0, mix(tint, WHITE, 0.18)],
+    [0.5, mix(tint, WHITE, 0.5)],
+    [1, mix(tint, INK, 0.12)],
+  ]);
+  ctx.defs.push(
+    '<clipPath id="inside"><rect x="24" y="24" width="702" height="1002" rx="20"/></clipPath>',
+    `<pattern id="lattice" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0H34M0 0V34" stroke="${WHITE}" stroke-opacity="0.3" stroke-width="2"/></pattern>`,
+  );
   ctx.parts.push(
     rect(0, 0, DECK_WIDTH, DECK_HEIGHT, 'url(#frame)', 'rx="36"'),
-    `<rect x="7" y="7" width="${DECK_WIDTH - 14}" height="${DECK_HEIGHT - 14}" rx="30" fill="none" stroke="${WHITE}" stroke-opacity="0.55" stroke-width="2"/>`,
-    rect(24, 24, 702, 1002, 'url(#body)', `rx="20" stroke="${edge}" stroke-width="3"`),
+    `<rect x="6" y="6" width="${DECK_WIDTH - 12}" height="${DECK_HEIGHT - 12}" rx="31" fill="none" stroke="${WHITE}" stroke-opacity="0.6" stroke-width="2"/>`,
+    `<rect x="16" y="16" width="${DECK_WIDTH - 32}" height="${DECK_HEIGHT - 32}" rx="25" fill="none" stroke="${INK}" stroke-opacity="0.45" stroke-width="2"/>`,
+    rect(24, 24, 702, 1002, 'url(#field)', `rx="20" stroke="${INK}" stroke-width="2"`),
   );
-  // Rays of light from the top corner, lighter than the panel, so words on them only gain.
+  // Rays of light from the top corner, a lattice over everything, and glints where it catches.
   const rays: string[] = [];
-  for (let index = 0; index < 9; index += 2) {
-    const a = ((96 + index * 9.5) * Math.PI) / 180;
-    const b = ((96 + (index + 1) * 9.5) * Math.PI) / 180;
+  for (let index = 0; index < 11; index += 2) {
+    const a = ((94 + index * 8) * Math.PI) / 180;
+    const b = ((94 + (index + 1) * 8) * Math.PI) / 180;
     rays.push(`<polygon points="726,24 ${n(726 + 1500 * Math.cos(a))},${n(24 + 1500 * Math.sin(a))} ${n(726 + 1500 * Math.cos(b))},${n(24 + 1500 * Math.sin(b))}"/>`);
   }
-  ctx.parts.push(`<g clip-path="url(#inside)" fill="${WHITE}" opacity="0.5">${rays.join('')}</g>`);
+  const random = seeded(ctx.seed);
+  const glints: string[] = [];
+  for (let index = 0; index < 26; index++) glints.push(glint(30 + random() * 690, 30 + random() * 990, 5 + random() * 11));
+  ctx.parts.push(
+    `<g clip-path="url(#inside)"><g fill="${WHITE}" opacity="0.28">${rays.join('')}</g><rect x="24" y="24" width="702" height="1002" fill="url(#lattice)"/><g fill="${WHITE}" opacity="0.85">${glints.join('')}</g></g>`,
+  );
 }
 
 function holoFront(ctx: Ctx): void {
@@ -336,66 +365,73 @@ function holoFront(ctx: Ctx): void {
   const { edge, stripe } = ctx;
   holoChrome(ctx);
 
-  // Name, life points and badge.
-  const badgeR = 30;
-  badge(ctx, 676, 74, badgeR);
-  const right = ctx.badge ? 632 : 700;
-  let nameWidth = right - 50;
+  // The name plate: name, life points and badge.
+  plate(ctx, 38, 36, 674, 70, 16);
+  badge(ctx, 672, 71, 25);
+  const right = ctx.badge ? 634 : 694;
+  let nameWidth = right - 58;
   if (stats.hp !== undefined) {
     const figure = String(stats.hp);
-    const width = ctx.measure(figure, { size: 44, weight: 700 }) + 6;
-    text(ctx, figure, { x: right - width, y: 44, width, size: 44, weight: 700, align: 'end' });
-    text(ctx, 'HP', { x: right - width - 44, y: 62, width: 40, size: 20, weight: 700, fill: INK_MUTED, align: 'end' });
-    nameWidth = right - width - 56 - 50;
+    const width = ctx.measure(figure, { size: 46, weight: 700 }) + 6;
+    text(ctx, figure, { x: right - width, y: 42, width, size: 46, weight: 700, align: 'end' });
+    text(ctx, 'HP', { x: right - width - 46, y: 62, width: 42, size: 20, weight: 700, fill: INK_MUTED, align: 'end' });
+    nameWidth = right - width - 58 - 58;
   }
-  text(ctx, displayName(ctx.data), { x: 50, y: 46, width: nameWidth, size: 42, minSize: 24, weight: 700 });
+  text(ctx, displayName(ctx.data), { x: 58, y: 45, width: nameWidth, size: 40, minSize: 22, weight: 700 });
 
-  // The picture, in a frame of the same foil.
-  ctx.parts.push(rect(40, 112, 670, 338, 'url(#frame)', `rx="12" stroke="${INK}" stroke-width="2"`));
-  pictureWindow(ctx, 50, 122, 650, 318, edge, 2);
+  // The picture, in a thick frame of the same foil.
+  ctx.parts.push(
+    rect(38, 116, 674, 334, 'url(#frame)', `rx="14" stroke="${INK}" stroke-width="2.5"`),
+    `<rect x="44" y="122" width="662" height="322" rx="10" fill="none" stroke="${WHITE}" stroke-opacity="0.7" stroke-width="1.5"/>`,
+  );
+  pictureWindow(ctx, 54, 132, 642, 302, INK, 2.5);
 
   // A slanted strip under it: what kind of nation, and where.
   const strip = [ctx.data.government, ctx.continentName].filter(Boolean).join(' · ');
-  ctx.parts.push(`<path d="M74 460H690l-14 36H60z" fill="${stripe}" stroke="${edge}" stroke-width="2"/>`);
-  text(ctx, strip || 'A nation of Eurth', { x: 90, y: 464, width: 570, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
+  ctx.parts.push(`<path d="M78 460H694l-16 38H62z" fill="${stripe}" stroke="${edge}" stroke-width="2.5"/>`);
+  text(ctx, strip || 'A nation of Eurth', { x: 96, y: 466, width: 566, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
 
-  let y = 514;
+  // One plate for the ability and the moves.
+  plate(ctx, 38, 508, 674, 326, 18);
+  let y = 520;
   if (stats.ability) {
-    ctx.parts.push(rect(50, y + 4, 124, 34, INK, 'rx="17"'));
-    text(ctx, 'ABILITY', { x: 50, y: y + 6, width: 124, size: 17, weight: 700, fill: WHITE, align: 'middle', tracking: 0.08 });
-    text(ctx, stats.ability.name, { x: 188, y, width: 510, size: 32, weight: 700 });
-    text(ctx, stats.ability.reason, { x: 50, y: y + 46, width: 650, size: 21, minSize: 16, fill: INK_MUTED });
-    y += 92;
+    ctx.parts.push(rect(56, y + 6, 124, 34, INK, 'rx="17"'));
+    text(ctx, 'ABILITY', { x: 56, y: y + 8, width: 124, size: 17, weight: 700, fill: WHITE, align: 'middle', tracking: 0.08 });
+    text(ctx, stats.ability.name, { x: 194, y: y + 2, width: 500, size: 32, weight: 700 });
+    text(ctx, stats.ability.reason, { x: 56, y: y + 46, width: 640, size: 20, minSize: 15, fill: INK_MUTED });
+    y += 86;
   }
-  // The moves share the room down to the foot, so one move sits as well as two.
+  // The moves share the room down to the plate's foot, so one move sits as well as two.
   const moves = stats.moves.slice(0, 2);
-  const rowH = moves.length ? Math.min(128, (826 - y) / moves.length) : 0;
-  for (const move of moves) {
-    ctx.parts.push(`<line x1="50" y1="${n(y)}" x2="700" y2="${n(y)}" stroke="${edge}" stroke-width="2"/>`);
+  const rowH = moves.length ? Math.min(124, (826 - y) / moves.length) : 0;
+  for (const [index, move] of moves.entries()) {
+    if (index > 0 || stats.ability) ctx.parts.push(`<line x1="56" y1="${n(y)}" x2="694" y2="${n(y)}" stroke="${edge}" stroke-width="2"/>`);
     const tokens = Math.max(1, Math.min(3, Math.ceil(move.damage / 34)));
     const mid = y + rowH / 2;
-    for (let index = 0; index < tokens; index++) token(ctx, move.kind, 72 + index * 44, mid, 20);
-    text(ctx, move.name, { x: 200, y: mid - 38, width: 340, size: 32, minSize: 22, weight: 700 });
-    text(ctx, move.detail, { x: 200, y: mid + 6, width: 340, size: 20, minSize: 15, fill: INK_MUTED });
-    text(ctx, String(move.damage), { x: 552, y: mid - 38, width: 148, size: 60, weight: 700, align: 'end' });
+    for (let at = 0; at < tokens; at++) token(ctx, move.kind, 80 + at * 48, mid, 22);
+    text(ctx, move.name, { x: 214, y: mid - 38, width: 330, size: 32, minSize: 22, weight: 700 });
+    text(ctx, move.detail, { x: 214, y: mid + 6, width: 330, size: 20, minSize: 15, fill: INK_MUTED });
+    text(ctx, String(move.damage), { x: 552, y: mid - 40, width: 142, size: 62, weight: 700, align: 'end' });
     y += rowH;
   }
   if (!moves.length && !stats.ability) {
-    text(ctx, 'Its numbers are still to come: give it a population, an economy or an army.', { x: 70, y: 560, width: 610, size: 24, maxLines: 3, fill: INK_MUTED, align: 'middle' });
+    text(ctx, 'Its numbers are still to come: give it a population, an economy or an army.', { x: 70, y: 620, width: 610, size: 24, maxLines: 3, fill: INK_MUTED, align: 'middle' });
   }
 
   // Three figures in boxes along the foot.
   const cells = stats.foot.slice(0, 3);
   cells.forEach((cell, index) => {
-    const x = 50 + index * 222;
-    ctx.parts.push(rect(x, 836, 206, 72, WHITE, `rx="10" stroke="${edge}" stroke-width="2"`));
-    text(ctx, cell.label.toUpperCase(), { x, y: 842, width: 206, size: 15, fill: INK_MUTED, align: 'middle', tracking: 0.08 });
-    text(ctx, cell.value, { x: x + 8, y: 866, width: 190, size: 23, minSize: 15, weight: 700, align: 'middle' });
+    const x = 38 + index * 228;
+    ctx.parts.push(rect(x, 844, 218, 70, WHITE, `rx="12" stroke="${edge}" stroke-width="2.5"`));
+    text(ctx, cell.label.toUpperCase(), { x, y: 850, width: 218, size: 15, fill: INK_MUTED, align: 'middle', tracking: 0.08 });
+    text(ctx, cell.value, { x: x + 8, y: 873, width: 202, size: 23, minSize: 15, weight: 700, align: 'middle' });
   });
-  if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 60, y: 920, width: 630, size: 20, minSize: 15, maxLines: 2, italic: true, fill: INK_MUTED, align: 'middle' });
-  rarity(ctx, 60, 1000);
-  text(ctx, collected(ctx.data), { x: 78, y: 989, width: 120, size: 16, fill: INK_MUTED, mono: true });
-  text(ctx, 'card.eurth.org', { x: 400, y: 989, width: 300, size: 16, fill: INK_MUTED, align: 'end' });
+  // The motto and the collector's line share the last plate.
+  plate(ctx, 38, 924, 674, 88, 16, stripe);
+  if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 58, y: 932, width: 634, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
+  rarity(ctx, 66, 988);
+  text(ctx, collected(ctx.data), { x: 84, y: 977, width: 120, size: 16, fill: INK_MUTED, mono: true });
+  text(ctx, 'card.eurth.org', { x: 394, y: 977, width: 300, size: 16, fill: INK_MUTED, align: 'end' });
   goldEdge(ctx, 8, 30);
 }
 
@@ -676,11 +712,12 @@ function back(ctx: Ctx, style: StyleId): void {
     bottom = 960;
   } else if (style === 'holo') {
     holoChrome(ctx);
-    text(ctx, 'card.eurth.org', { x: 400, y: 989, width: 300, size: 16, fill: INK_MUTED, align: 'end' });
-    badge(ctx, 668, 84, 30);
-    text(ctx, displayName(data), { x: 60, y: 58, width: 560, size: 38, minSize: 24, weight: 700 });
+    plate(ctx, 38, 36, 674, 976, 18);
+    text(ctx, 'card.eurth.org', { x: 394, y: 977, width: 300, size: 16, fill: INK_MUTED, align: 'end' });
+    badge(ctx, 668, 84, 28);
+    text(ctx, displayName(data), { x: 60, y: 60, width: 560, size: 38, minSize: 24, weight: 700 });
     y = 126;
-    bottom = 964;
+    bottom = 958;
   } else {
     trumpsChrome(ctx);
     text(ctx, 'card.eurth.org', { x: 44, y: 990, width: 662, size: 16, fill: INK_MUTED, align: 'end' });

@@ -14,9 +14,8 @@
    *     eurth.config.mjs or the list of tools.
    */
   import { faMarkdown, faWikipediaW } from '@fortawesome/free-brands-svg-icons';
-  import { faCheck, faCircleCheck, faCirclePlus, faFileCode, faFileExport, faFolderOpen, faIdCard, faLandmark, faLeaf, faListCheck, faPenToSquare, faRotate, faRotateLeft, faShareNodes, faSliders } from '@fortawesome/free-solid-svg-icons';
-  import { createProfile, getSection, pickProfile, setSection, type EurthProfile, type ProfileError } from '@eurth/profile';
-  import ProfileButtons from '@eurth/profile/ProfileButtons.svelte';
+  import { faCheck, faCircleCheck, faEraser, faFileCode, faFileExport, faFloppyDisk, faFolderOpen, faIdCard, faImage, faLandmark, faLeaf, faListCheck, faPenToSquare, faRotate, faRotateLeft, faShareNodes, faSliders, faXmark } from '@fortawesome/free-solid-svg-icons';
+  import { createProfile, downloadProfile, getSection, pickProfile, profileDrop, setSection, type EurthProfile, type ProfileError } from '@eurth/profile';
   import { calm, download, fileSlug, markdownText, pictureFilename, playTones, toast } from '@eurth/style';
   import ExportPanel, { type ExportFormat } from '@eurth/style/components/ExportPanel.svelte';
   import Icon from '@eurth/style/components/Icon.svelte';
@@ -28,14 +27,14 @@
   import { CONTINENTS, STYLES, type CardStyle, type ContinentId } from '../card/deck.ts';
   import { renderDeck, type DeckOptions } from '../card/deck-render.ts';
   import { describe, summary, title } from '../card/describe.ts';
-  import { EDIT_GROUPS, hasEdits, identityWith, profileWith, shown, typedSections, unread, withEdits, type Edits, type FormField } from '../card/edit.ts';
+  import { EDIT_GROUPS, hasEdits, identityOf, identityWith, profileWith, shown, typedSections, unread, withEdits, type Edits, type FormField } from '../card/edit.ts';
   import { facts } from '../card/facts.ts';
   import { DEFAULT_FORMAT, DEFAULT_LAYOUT, DEFAULT_THEME, FORMATS, LAYOUTS, THEMES, type FormatId, type LayoutId, type ThemeId } from '../card/formats.ts';
   import { infobox, isSvgName, pngName, type WikiFile } from '../card/infobox.ts';
   import { layout } from '../card/layout.ts';
   import { LINK_PARAM, MAX_PATTERN, cardLink, readLink, type CardLink } from '../card/link.ts';
   import { json, markdown } from '../card/markdown.ts';
-  import { SECTIONS, SECTION_LABEL, complete, displayName, type CardData, type SectionName } from '../card/model.ts';
+  import { SECTIONS, SECTION_LABEL, complete, displayName, type CardData, type Picture, type SectionName } from '../card/model.ts';
   import { randomCard } from '../card/random.ts';
   import { readCard } from '../card/read.ts';
   import { dataAddress, render, type Theme } from '../card/render.ts';
@@ -43,6 +42,7 @@
   import { browserMeasure } from './measure.ts';
   import GameCard from './GameCard.svelte';
   import { cardPicture, deckPicture, lonePicture, type PictureType } from './picture.ts';
+  import { pictureFromFile } from './upload.ts';
 
   let {
     siteName,
@@ -65,11 +65,13 @@
   } = $props();
 
   // Where the card on the table came from.
-  let origin = $state<'sample' | 'random' | 'link' | 'profile'>('sample');
+  let origin = $state<'sample' | 'blank' | 'random' | 'link' | 'profile'>('sample');
   let profile = $state.raw<EurthProfile | null>(null);
   // The example is only where the table starts: the props are read once, on purpose.
   let source = $state.raw<CardData>(untrack(() => sample));
   let edits = $state<Edits>({});
+  // A flag or arms brought as a picture file, laid over whatever the profile has.
+  let added = $state.raw<{ flag?: Picture; arms?: Picture }>({});
   let format = $state<FormatId>(DEFAULT_FORMAT);
   let layoutId = $state<LayoutId>(DEFAULT_LAYOUT);
   let theme = $state<ThemeId>(DEFAULT_THEME);
@@ -86,7 +88,7 @@
   let dealt = $state(0);
   let moving = $state(false);
 
-  const data = $derived(withEdits(source, edits));
+  const data = $derived<CardData>({ ...withEdits(source, edits), ...added });
   // Number fields holding something that isn't a number, and the sections that hold typed facts.
   const bad = $derived(unread(edits));
   const typed = $derived(typedSections(edits));
@@ -99,10 +101,10 @@
   const gold = $derived(complete(data));
   const filled = $derived(SECTIONS.filter((section) => data.filled.includes(section)).length);
   // The visitor's own nation is on the table: Random would replace it, so Random asks first.
-  const mine = $derived(origin === 'profile' || origin === 'link' || hasEdits(edits));
+  const mine = $derived(origin === 'profile' || origin === 'link' || hasEdits(edits) || Boolean(added.flag || added.arms));
   // Nothing of the visitor's is on the table yet: the address stays plain.
   const pristine = $derived(
-    origin === 'sample' && !hasEdits(edits) && format === DEFAULT_FORMAT && layoutId === DEFAULT_LAYOUT && theme === DEFAULT_THEME && style === 'fact' && !continent && !pattern,
+    origin === 'sample' && !hasEdits(edits) && !added.flag && !added.arms && format === DEFAULT_FORMAT && layoutId === DEFAULT_LAYOUT && theme === DEFAULT_THEME && style === 'fact' && !continent && !pattern,
   );
 
   // A game card: both sides drawn by the engine, as pictures.
@@ -171,6 +173,7 @@
     profile = next;
     source = readCard(next);
     edits = {};
+    added = {};
     origin = 'profile';
     deal(source);
   }
@@ -191,14 +194,54 @@
     profile = null;
     source = randomCard();
     edits = {};
+    added = {};
     origin = 'random';
     deal(source);
+  }
+
+  // Clear: an empty card, for a nation typed in from nothing. The format, the style and the
+  // continent stay as they are: they are about the card, not the nation.
+  function clear() {
+    profile = null;
+    source = readCard({});
+    edits = {};
+    added = {};
+    turned = false;
+    origin = 'blank';
+    toast('An empty card. Type a name to begin.');
+  }
+
+  // A flag or a coat of arms from a picture file.
+  async function addPicture(kind: 'flag' | 'arms', input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const result = await pictureFromFile(file, kind);
+    if (!result.ok) return toast(result.why);
+    added = { ...added, [kind]: result.picture };
+    toast(kind === 'flag' ? 'The flag is on the card.' : 'The arms are on the card.');
+  }
+
+  function removePicture(kind: 'flag' | 'arms') {
+    const { [kind]: _gone, ...rest } = added;
+    added = rest;
+  }
+
+  // A profile file dropped anywhere on the page loads, as in every Eurth tool.
+  $effect(() => profileDrop(window, { onprofile: loaded, onerror: refused }));
+
+  function saveProfile() {
+    if (!saved) return;
+    const result = downloadProfile(saved);
+    if (!result.ok) refused(result.errors);
+    else toast(`${displayName(data)} is saved as a profile file, with your downloads.`);
   }
 
   function startAgain() {
     profile = null;
     source = sample;
     edits = {};
+    added = {};
     format = DEFAULT_FORMAT;
     layoutId = DEFAULT_LAYOUT;
     theme = DEFAULT_THEME;
@@ -210,14 +253,18 @@
     toast('A clear table.');
   }
 
-  // What "Save profile" writes: the profile as it was loaded, with "identity" changed only by
-  // what was typed here. Every other section is left exactly as it was.
+  // What "Save profile" writes. A loaded profile comes out as it went in, with "identity"
+  // changed only by what was typed here. With no profile loaded (a card typed in, from a link,
+  // random, or the example), a new one is started: the nation's name and its names and basics,
+  // which is all of a profile that is Card's to write. Null only while there is no name.
   const saved = $derived.by(() => {
-    if (!hasEdits(edits)) return profile;
-    const base = profile ?? (data.name ? createProfile(data.name) : null);
-    if (!base) return null;
-    const identity = identityWith(getSection(base, 'identity') as Record<string, unknown> | undefined, edits);
-    return setSection(base, 'identity', identity as never);
+    if (profile) {
+      if (!hasEdits(edits)) return profile;
+      const identity = identityWith(getSection(profile, 'identity') as Record<string, unknown> | undefined, edits);
+      return setSection(profile, 'identity', identity as never);
+    }
+    const nation = data.commonName ?? data.name;
+    return nation ? setSection(createProfile(nation), 'identity', identityOf(data) as never) : null;
   });
 
   // The infobox is Wiki's own writing. A loaded profile is read as Wiki reads it, typed changes
@@ -304,10 +351,27 @@
   </div>
 {/snippet}
 
+{#snippet upload(kind: 'flag' | 'arms', label: string)}
+  {@const has = Boolean(added[kind])}
+  <div class="eu-row">
+    <label class="eu-btn" data-click="bounce">
+      <Icon icon={faImage} />
+      {has ? `Change the ${label}` : data[kind] ? `Replace the ${label}` : `Add a ${label}`}
+      <input class="eu-visually-hidden" type="file" accept=".svg,image/svg+xml,image/png,image/jpeg,image/webp" onchange={(event) => addPicture(kind, event.currentTarget)} />
+    </label>
+    {#if has}
+      <button type="button" class="eu-btn eu-btn--quiet" onclick={() => removePicture(kind)}><Icon icon={faXmark} /> Take it off</button>
+    {/if}
+  </div>
+{/snippet}
+
 <div class="card-tool">
-  <form class="controls" onsubmit={(event) => event.preventDefault()}>
+  <div class="controls">
     <div class="eu-row">
       <RandomButton onrandom={roll} guard={mine} what="card" tip="An invented nation" />
+      <button type="button" class={['eu-btn', mine && 'eu-btn--risky']} data-click="pop" data-tip={mine ? 'Empties the card, to type your own' : 'An empty card, to type your own'} onclick={clear}>
+        <Icon icon={faEraser} /> Clear
+      </button>
       <button type="button" class={['eu-btn', !pristine && 'eu-btn--risky']} data-click="spin" data-tip={pristine ? undefined : 'Clears the table and brings the example back'} onclick={startAgain}>
         <Icon icon={faRotateLeft} /> Start again
       </button>
@@ -317,11 +381,13 @@
       <h2 class="eu-card-title" id="nation-title"><span class="eu-step">1</span><Icon icon={faLandmark} /> Your nation</h2>
       <p class="eu-help">
         {#if origin === 'sample'}
-          This is {sample.name}, an example. Load your nation's profile, or drop the file anywhere on this page, to see your own card.
+          This is {sample.name}, an example. Load your nation's profile, or drop the file anywhere on this page. No file? Press Clear and type your own.
+        {:else if origin === 'blank'}
+          An empty card. Type a name to begin: every fact you add shows on the card at once.
         {:else if origin === 'random'}
-          This nation is invented. Press Random for another, or load your own nation's profile.
+          This nation is invented. Press Random for another, Clear to type your own, or load your nation's profile.
         {:else if origin === 'link'}
-          This card came from its link. The link holds the card, not the whole profile, so load the profile file to change more than the three fields below.
+          This card came from its link. The link holds the card, not the whole profile, so load the profile file to bring its other parts along.
         {:else}
           Your profile is loaded. Nothing is kept in this browser: the card lives in its link, its picture and your profile file.
         {/if}
@@ -345,15 +411,36 @@
       </details>
 
       {@render fields(EDIT_GROUPS[0]?.fields ?? [])}
-      <p class="eu-help">Save profile keeps these five in your profile file.</p>
+      <label class="eu-field">
+        <span class="eu-label">Continent</span>
+        <select class="eu-select" id="continent" bind:value={continent} aria-describedby="continent-help">
+          <option value="">Not chosen</option>
+          {#each CONTINENTS as entry (entry.id)}
+            <option value={entry.id}>{entry.name} ({entry.id})</option>
+          {/each}
+        </select>
+        <span class="eu-help" id="continent-help">
+          A game card takes its continent's colour and carries its two letters in the corner. A profile has no place for a continent yet, so the card's link keeps it.
+        </span>
+      </label>
+      <p class="eu-help">Save profile keeps the five fields above the continent in your profile file.</p>
     </section>
 
     <section class="eu-card" aria-labelledby="facts-title">
       <h2 class="eu-card-title" id="facts-title"><span class="eu-step">2</span><Icon icon={faPenToSquare} /> The facts</h2>
       <p class="eu-help">
-        Type what you know, or make each part in its own tool and load the profile. What you type here goes on the card, into its link and its picture. It isn't
+        Type what you know, or make each part in its own tool and load the profile. What you add here goes on the card, into its link and its picture. It isn't
         written to your profile file: those parts belong to the tools that make them.
       </p>
+      <fieldset class="options">
+        <legend class="eu-label">Flag and coat of arms</legend>
+        {@render upload('flag', 'flag')}
+        {@render upload('arms', 'coat of arms')}
+        <p class="eu-help">
+          An SVG is best; a PNG, JPEG or WebP works too. The file is read on your own device.
+          {#if tools.flag}<a href={tools.flag.href} data-same-tab>Or draw the flag in {tools.flag.name}</a>{/if}{#if tools.flag && tools.arms}, {/if}{#if tools.arms}<a href={tools.arms.href} data-same-tab>{tools.flag ? 'and' : 'Or draw'} the arms in {tools.arms.name}</a>{/if}{#if tools.flag || tools.arms}.{/if}
+        </p>
+      </fieldset>
       {#each EDIT_GROUPS.slice(1) as group (group.section)}
         {@const tool = tools[group.section]}
         <fieldset class="options">
@@ -368,168 +455,93 @@
 
     <section class="eu-card" aria-labelledby="shape-title">
       <h2 class="eu-card-title" id="shape-title"><span class="eu-step">3</span><Icon icon={faSliders} /> The card</h2>
-      <fieldset class="options">
-        <legend class="eu-label">Card style</legend>
-        <div class="eu-row">
-          <label class="eu-pill" data-tip="The country fact card: flat, in six sizes and three layouts.">
-            <input type="radio" name="style" value="fact" bind:group={style} />
-            <span class="eu-check"><Icon icon={faCheck} /></span>
-            Fact card
-          </label>
-          {#each STYLES as entry (entry.id)}
-            <label class="eu-pill" data-tip={entry.about}>
-              <input type="radio" name="style" value={entry.id} bind:group={style} />
-              <span class="eu-check"><Icon icon={faCheck} /></span>
-              {entry.name}
-            </label>
-          {/each}
-        </div>
-      </fieldset>
-
       {#if game}
-        <p class="eu-help">{game.about} A game card is upright, 63 by 88 mm, with a front and a back: press the card to turn it over.</p>
+        <p class="eu-help">
+          {game.about} A game card is upright, 63 by 88 mm, with a front and a back: press the card to turn it over. Its style is chosen under the card, and its
+          colour comes from the continent in step 1.
+        </p>
+      {:else}
+        <label class="eu-field">
+          <span class="eu-label">Format</span>
+          <select class="eu-select" id="format" bind:value={format} aria-describedby="format-help">
+            {#each FORMATS as entry (entry.id)}
+              <option value={entry.id}>{entry.name} · {entry.width} × {entry.height}</option>
+            {/each}
+          </select>
+          <span class="eu-help" id="format-help">Where the card is going decides its shape. For a wiki, the infobox is under Export.</span>
+        </label>
+
         <fieldset class="options">
-          <legend class="eu-label">Continent</legend>
+          <legend class="eu-label">Layout</legend>
           <div class="eu-row">
-            <label class="eu-pill">
-              <input type="radio" name="continent" value="" bind:group={continent} />
-              <span class="eu-check"><Icon icon={faCheck} /></span>
-              None
-            </label>
-            {#each CONTINENTS as entry (entry.id)}
-              <label class="eu-pill">
-                <input type="radio" name="continent" value={entry.id} bind:group={continent} />
+            {#each LAYOUTS as entry (entry.id)}
+              <label class="eu-pill" data-tip={entry.about}>
+                <input type="radio" name="layout" value={entry.id} bind:group={layoutId} />
                 <span class="eu-check"><Icon icon={faCheck} /></span>
-                <span class="eu-data">{entry.id}</span>
                 {entry.name}
               </label>
             {/each}
           </div>
-          <p class="eu-help">The card takes its continent's colour, and its two letters sit in the corner. A profile has no place for a continent yet, so the card's link carries it.</p>
         </fieldset>
-        {#if style === 'arcane'}
+
+        <fieldset class="options">
+          <legend class="eu-label">Card colours</legend>
           <div class="eu-row">
-            <button type="button" class="eu-btn" data-click="tumble" onclick={repattern}><Icon icon={faLeaf} /> New pattern</button>
+            {#each THEMES as entry (entry.id)}
+              <label class="eu-pill">
+                <input type="radio" name="theme" value={entry.id} bind:group={theme} />
+                <span class="eu-check"><Icon icon={faCheck} /></span>
+                {entry.name}
+              </label>
+            {/each}
           </div>
-          <p class="eu-help">The frame carries a natural pattern: leaves, veins, ripples, pebbles or bark. The link remembers which.</p>
-        {/if}
-      {:else}
-      <label class="eu-field">
-        <span class="eu-label">Format</span>
-        <select class="eu-select" bind:value={format} aria-describedby="format-help">
-          {#each FORMATS as entry (entry.id)}
-            <option value={entry.id}>{entry.name} · {entry.width} × {entry.height}</option>
-          {/each}
-        </select>
-        <span class="eu-help" id="format-help">Where the card is going decides its shape. For a wiki, the infobox is under Export.</span>
-      </label>
-
-      <fieldset class="options">
-        <legend class="eu-label">Layout</legend>
-        <div class="eu-row">
-          {#each LAYOUTS as entry (entry.id)}
-            <label class="eu-pill" data-tip={entry.about}>
-              <input type="radio" name="layout" value={entry.id} bind:group={layoutId} />
-              <span class="eu-check"><Icon icon={faCheck} /></span>
-              {entry.name}
-            </label>
-          {/each}
-        </div>
-      </fieldset>
-
-      <fieldset class="options">
-        <legend class="eu-label">Card colours</legend>
-        <div class="eu-row">
-          {#each THEMES as entry (entry.id)}
-            <label class="eu-pill">
-              <input type="radio" name="theme" value={entry.id} bind:group={theme} />
-              <span class="eu-check"><Icon icon={faCheck} /></span>
-              {entry.name}
-            </label>
-          {/each}
-        </div>
-      </fieldset>
+        </fieldset>
       {/if}
     </section>
 
     <section class="eu-card" aria-labelledby="sections-title">
       <h2 class="eu-card-title" id="sections-title">
-        <Icon icon={faListCheck} /> In the profile <span class="eu-count">{filled} of {SECTIONS.length}{gold ? ', the full set' : ''}</span>
+        <span class="eu-step">4</span><Icon icon={faListCheck} /> In the profile <span class="eu-count">{filled} of {SECTIONS.length}{gold ? ', the full set' : ''}</span>
       </h2>
-      <p class="eu-help">What the card has to go on, and where the rest comes from.</p>
+      <p class="eu-help">What the card has to go on, and where the rest comes from. A tick is there; an empty ring is still missing.</p>
       <ul class="sections">
         {#each SECTIONS as section (section)}
           {@const there = data.filled.includes(section)}
           {@const tool = tools[section]}
-          <li>
-            <span class="mark" class:there><Icon icon={there ? faCircleCheck : faCirclePlus} /></span>
+          {@const here = typed.includes(section) || (section === 'flag' && added.flag) || (section === 'arms' && added.arms)}
+          <li class:missing={!there && !here}>
+            {#if there || here}
+              <span class="mark"><Icon icon={faCircleCheck} /></span>
+            {:else}
+              <span class="ring" aria-hidden="true"></span>
+            {/if}
             <span class="what">{SECTION_LABEL[section]}</span>
             {#if there}
               <span class="eu-muted">on the card</span>
+            {:else if here}
+              <span class="eu-muted">added here</span>
             {:else if section === 'identity'}
-              <span class="eu-muted">type it in above</span>
-            {:else if typed.includes(section)}
-              <span class="eu-muted">typed in here</span>
+              <span class="eu-muted">missing: type it in step 1</span>
             {:else if tool}
-              <a href={tool.href} data-same-tab>Make it in {tool.name}</a>
+              <span class="eu-muted">missing:</span> <a href={tool.href} data-same-tab>make it in {tool.name}</a>
             {:else}
-              <span class="eu-muted">not yet</span>
+              <span class="eu-muted">missing</span>
             {/if}
           </li>
         {/each}
       </ul>
     </section>
-  </form>
-
-  <div class="result">
-    <section class="eu-card" aria-labelledby="result-title">
-      {#if game && faces}
-        <h2 class="eu-card-title" id="result-title">
-          <Icon icon={faIdCard} /> {name}: {game.name} card, the {turned ? 'back' : 'front'} <span class="eu-count">1500 × 2100</span>
-        </h2>
-
-        <div class="table game-table">
-          <GameCard front={faces.front} back={faces.back} style={game.id} {name} words={description} still={ready && calm()} bind:turned />
-        </div>
-
-        <div class="eu-row">
-          <button type="button" class="eu-btn" data-click="spin" onclick={() => (turned = !turned)}><Icon icon={faRotate} /> Turn it over</button>
-          <span class="eu-help">Download this side as</span>
-          <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/png')}><Line icon={lineDownloadOutline} /> PNG</button>
-          <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/webp')}><Line icon={lineDownloadOutline} /> WebP</button>
-        </div>
-      {:else}
-        <h2 class="eu-card-title" id="result-title">
-          <Icon icon={faIdCard} /> {name}: {size.name.toLowerCase()} <span class="eu-count">{size.width} × {size.height}</span>
-        </h2>
-
-        <div class="table">
-          {#key dealt}
-            <div class="dealt" class:deal={moving && dealt > 0} style:--ratio={size.width / size.height}>
-              <img class="face" src={picture} alt={description} width={size.width} height={size.height} />
-              <div class="back" aria-hidden="true"></div>
-            </div>
-          {/key}
-        </div>
-
-        <!-- The picture itself, to keep: beside the picture. -->
-        <div class="eu-row">
-          <span class="eu-help">Download as</span>
-          <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/png')}><Line icon={lineDownloadOutline} /> PNG</button>
-          <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/webp')}><Line icon={lineDownloadOutline} /> WebP</button>
-        </div>
-      {/if}
-
-      <details class="words">
-        <summary>The card in words</summary>
-        <p class="eu-muted description">{description}</p>
-      </details>
-    </section>
 
     <!-- Two cards, as the suite has it: "Save & share" keeps the card or passes it on; "Export"
          hands it over as text, in the formats other places take. -->
     <section class="eu-card" aria-labelledby="share-title">
-      <h2 class="eu-card-title" id="share-title"><Icon icon={faShareNodes} /> Save &amp; share</h2>
+      <h2 class="eu-card-title" id="share-title"><span class="eu-step">5</span><Icon icon={faShareNodes} /> Save &amp; share</h2>
+      <!-- The picture itself, to keep. -->
+      <div class="eu-row">
+        <span class="eu-help">{game ? 'Download this side as' : 'Download the picture as'}</span>
+        <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/png')}><Line icon={lineDownloadOutline} /> PNG</button>
+        <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/webp')}><Line icon={lineDownloadOutline} /> WebP</button>
+      </div>
       <ShareButtons
         url={shareUrl}
         title={title(data)}
@@ -541,7 +553,9 @@
         heading={`Share ${name}`}
         said={{ link: 'Link copied: the whole card is in it.', picture: 'Picture copied, at its full size.' }}
       >
-        <ProfileButtons profile={saved} onload={loaded} onerror={refused} />
+        <!-- The profile's two buttons, as every Eurth tool has them, here with their icons. -->
+        <button type="button" class="eu-btn" onclick={load}><Icon icon={faFolderOpen} /> Load profile</button>
+        <button type="button" class="eu-btn" onclick={saveProfile} disabled={!saved} data-tip={saved ? undefined : 'Give the nation a name first'}><Icon icon={faFloppyDisk} /> Save profile</button>
       </ShareButtons>
 
       {#if link.verdict === 'too-long'}
@@ -562,10 +576,13 @@
       {:else}
         <p class="eu-help">The link holds the whole card, so it brings this card back exactly. The profile file carries your nation from one Eurth tool to the next. Nothing is kept in this browser.</p>
       {/if}
+      {#if profile === null && saved}
+        <p class="eu-help">Save profile starts a new profile file with this nation's names and basics. The other tools add their parts to it.</p>
+      {/if}
     </section>
 
     <section class="eu-card" aria-labelledby="export-title">
-      <h2 class="eu-card-title" id="export-title"><Icon icon={faFileExport} /> Export</h2>
+      <h2 class="eu-card-title" id="export-title"><span class="eu-step">6</span><Icon icon={faFileExport} /> Export</h2>
       <ExportPanel name={`${fileSlug(name, 'nation')}-card`} {formats} />
 
       {#if wiki.named && (wiki.files.length || wiki.wanted.length)}
@@ -590,6 +607,64 @@
           {/if}
         </p>
       {/if}
+    </section>
+  </div>
+
+  <!-- The card itself. On a wide screen it stays in view beside the steps while they scroll. -->
+  <div class="stage">
+    <section class="eu-card" aria-labelledby="result-title">
+      {#if game && faces}
+        <h2 class="eu-card-title" id="result-title">
+          <Icon icon={faIdCard} /> {name}: {game.name} card, the {turned ? 'back' : 'front'} <span class="eu-count">1500 × 2100</span>
+        </h2>
+        <div class="table game-table">
+          <GameCard front={faces.front} back={faces.back} style={game.id} {name} words={description} still={ready && calm()} bind:turned />
+        </div>
+      {:else}
+        <h2 class="eu-card-title" id="result-title">
+          <Icon icon={faIdCard} /> {name}: {size.name.toLowerCase()} <span class="eu-count">{size.width} × {size.height}</span>
+        </h2>
+        <div class="table">
+          {#key dealt}
+            <div class="dealt" class:deal={moving && dealt > 0} style:--ratio={size.width / size.height}>
+              <img class="face" src={picture} alt={description} width={size.width} height={size.height} />
+              <div class="back" aria-hidden="true"></div>
+            </div>
+          {/key}
+        </div>
+      {/if}
+
+      <!-- What kind of card it is, right under the card; and, for a game card, its two buttons. -->
+      <fieldset class="options">
+        <legend class="eu-label">Card style</legend>
+        <div class="eu-row">
+          <label class="eu-pill" data-tip="The country fact card: flat, in six sizes and three layouts." data-tip-side="top">
+            <input type="radio" name="style" value="fact" bind:group={style} />
+            <span class="eu-check"><Icon icon={faCheck} /></span>
+            Fact card
+          </label>
+          {#each STYLES as entry (entry.id)}
+            <label class="eu-pill" data-tip={entry.about} data-tip-side="top">
+              <input type="radio" name="style" value={entry.id} bind:group={style} />
+              <span class="eu-check"><Icon icon={faCheck} /></span>
+              {entry.name}
+            </label>
+          {/each}
+        </div>
+      </fieldset>
+      {#if game}
+        <div class="eu-row">
+          <button type="button" class="eu-btn" data-click="spin" onclick={() => (turned = !turned)}><Icon icon={faRotate} /> Turn it over</button>
+          {#if style === 'arcane'}
+            <button type="button" class="eu-btn" data-click="tumble" data-tip="Another natural pattern for the frame" data-tip-side="top" onclick={repattern}><Icon icon={faLeaf} /> New pattern</button>
+          {/if}
+        </div>
+      {/if}
+
+      <details class="words">
+        <summary>The card in words</summary>
+        <p class="eu-muted description">{description}</p>
+      </details>
     </section>
   </div>
 </div>
@@ -640,11 +715,22 @@
   /* Filled or not is told by the icon's shape and by the words beside it, not by colour. */
   .mark {
     display: inline-flex;
-    color: var(--ink-muted);
+    color: var(--ink);
   }
 
-  .mark.there {
-    color: var(--ink);
+  /* Still missing: an empty dashed ring where the tick would be, and quieter words. */
+  .ring {
+    flex: none;
+    width: 1em;
+    height: 1em;
+    border: 2px dashed var(--line-strong);
+    border-radius: var(--radius-full);
+    box-sizing: border-box;
+  }
+
+  .sections .missing .what {
+    font-weight: 400;
+    color: var(--ink-muted);
   }
 
   .pair {
@@ -662,10 +748,11 @@
     border: 0;
   }
 
-  .result {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
+  /* The card stays in view beside the steps on a wide screen. */
+  .stage {
+    position: sticky;
+    /* Below the name's line, which the shell keeps at the top of the window. */
+    top: calc(var(--eu-sticky-top, 0px) + var(--space-4));
     min-width: 0;
   }
 
@@ -683,7 +770,7 @@
   /* As wide as the column, but never taller than most of the window: a story is a tall card. */
   .dealt {
     position: relative;
-    width: min(100%, calc(min(72vh, 46rem) * var(--ratio)));
+    width: min(100%, calc(min(52vh, 40rem) * var(--ratio)));
     aspect-ratio: var(--ratio);
     transform-style: preserve-3d;
   }
@@ -760,19 +847,11 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
-    /* On a phone the card comes first: it is what the visitor came for. Then the settings,
-       and only then the ways to take the card away, so loading a profile is never a long
-       scroll off. The result's cards join the page's one column to be put in that order. */
-    .result {
-      display: contents;
-    }
-
-    .result > :first-child {
+    /* On a phone the card comes first and scrolls away with the page: pinned, it would cover
+       the field being typed in whenever the keyboard is up. */
+    .stage {
+      position: static;
       order: -1;
-    }
-
-    .result > :not(:first-child) {
-      order: 1;
     }
   }
 </style>

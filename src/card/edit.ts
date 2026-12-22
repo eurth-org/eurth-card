@@ -165,6 +165,24 @@ export function identityWith(identity: Record<string, unknown> | undefined, edit
 }
 
 /**
+ * The names and basics of a card as an "identity" section: what a card with no profile behind
+ * it (typed in, from a link, or random) has to put in a new profile file.
+ */
+export function identityOf(data: CardData): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const put = (key: string, value: unknown): void => {
+    if (value !== undefined && value !== '') out[key] = value;
+  };
+  put('officialName', data.name);
+  put('commonName', data.commonName);
+  put('capital', data.capital);
+  put('demonym', data.demonym);
+  put('motto', data.motto);
+  put('languages', data.languages);
+  return out;
+}
+
+/**
  * A profile as it would read with everything typed here in it. For working out what the card
  * says elsewhere (the wiki infobox); never for saving, since most of it isn't Card's to write.
  */

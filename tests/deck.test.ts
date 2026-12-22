@@ -18,7 +18,8 @@ describe('styles and continents', () => {
 
   it('has seven continents with distinct two-letter badges', () => {
     const ids = CONTINENTS.map((continent) => continent.id);
-    expect(ids).toEqual(['AR', 'AL', 'AU', 'MA', 'EU', 'TH', 'AN']);
+    expect(ids).toEqual(['AL', 'AN', 'AR', 'AU', 'EU', 'MA', 'TH']);
+    expect(CONTINENTS.map((continent) => continent.name)).toEqual([...CONTINENTS.map((continent) => continent.name)].sort());
     expect(new Set(ids).size).toBe(7);
     expect(continentOf('MA')?.name).toBe('Marenesia');
     expect(continentOf('XX')).toBeUndefined();

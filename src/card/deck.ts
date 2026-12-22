@@ -39,13 +39,14 @@ export function styleOf(id: unknown): CardStyle {
  * (paletteOf), and the badge carries the continent in letters whatever the colour.
  */
 export const CONTINENTS = [
-  { id: 'AR', name: 'Argis', word: 'white', colour: '#c0c0c0' },
+  // In the order of the alphabet, which is the order every list of them is shown in.
   { id: 'AL', name: 'Alharu', word: 'black', colour: '#000000' },
-  { id: 'AU', name: 'Aurelia', word: 'yellow', colour: '#ffff00' },
-  { id: 'MA', name: 'Marenesia', word: 'blue', colour: '#0000ff' },
-  { id: 'EU', name: 'Europa', word: 'purple', colour: '#800080' },
-  { id: 'TH', name: 'Thalassa', word: 'red', colour: '#ff0000' },
   { id: 'AN', name: 'Antargis', word: 'cyan', colour: '#00ffff' },
+  { id: 'AR', name: 'Argis', word: 'white', colour: '#c0c0c0' },
+  { id: 'AU', name: 'Aurelia', word: 'yellow', colour: '#ffff00' },
+  { id: 'EU', name: 'Europa', word: 'purple', colour: '#800080' },
+  { id: 'MA', name: 'Marenesia', word: 'blue', colour: '#0000ff' },
+  { id: 'TH', name: 'Thalassa', word: 'red', colour: '#ff0000' },
 ] as const;
 
 export type ContinentId = (typeof CONTINENTS)[number]['id'];

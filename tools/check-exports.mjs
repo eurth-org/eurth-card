@@ -6,7 +6,7 @@
 //   npm run build && npm run exports
 //
 // Set CHROME to the browser's path if it isn't where Playwright looks.
-import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
@@ -59,7 +59,7 @@ try {
     for (const layout of LAYOUTS) {
       await page.locator(`input[name="layout"][value="${layout.id}"]`).check({ force: true });
       for (const format of FORMATS) {
-        await page.locator('select.eu-select').selectOption(format.id);
+        await page.locator('#format').selectOption(format.id);
         for (const [button, type] of [['PNG', 'png'], ['WebP', 'webp']]) {
           const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: button, exact: true }).click()]);
           const file = join(folder, download.suggestedFilename());
@@ -92,7 +92,7 @@ try {
 
   // The flag is in the exported picture, not just in the preview: look at a pixel of it.
   await page.locator('input[name="layout"][value="banner"]').check({ force: true });
-  await page.locator('select.eu-select').selectOption('preview');
+  await page.locator('#format').selectOption('preview');
   const [flagged] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'PNG', exact: true }).click()]);
   const flagFile = join(folder, 'flag-check.png');
   await flagged.saveAs(flagFile);
@@ -199,13 +199,31 @@ try {
   await fifth.locator('input[placeholder="48.2 million"]').fill('lots');
   await fifth.getByText("That isn't a number Card can read").waitFor({ timeout: 5000 }).catch(() => fail('a number that cannot be read should say so'));
   await fifth.locator('input[placeholder="48.2 million"]').fill('5 million');
-  console.log('A card from typed facts alone: on the card, in its Markdown, and a bad number says so.');
+  // Clear empties the card; Save profile then starts a new profile from what was typed.
+  await fifth.getByRole('button', { name: 'Clear' }).click();
+  if (!(await fifth.locator('#result-title').textContent())?.includes('Unnamed nation')) fail('Clear should leave an empty card');
+  if (!(await fifth.getByRole('button', { name: 'Save profile' }).isDisabled())) fail('Save profile should wait for a name');
+  await fifth.getByLabel('Country', { exact: true }).fill('Typedland');
+  await fifth.getByLabel('Capital', { exact: true }).fill('Typeford');
+  const [profileFile] = await Promise.all([fifth.waitForEvent('download'), fifth.getByRole('button', { name: 'Save profile' }).click()]);
+  if (profileFile.suggestedFilename() !== 'typedland.eurth.json') fail(`Save profile should give typedland.eurth.json, got ${profileFile.suggestedFilename()}`);
+  const savedTo = join(folder, profileFile.suggestedFilename());
+  await profileFile.saveAs(savedTo);
+  const savedProfile = JSON.parse(readFileSync(savedTo, 'utf8'));
+  if (savedProfile.meta?.nation !== 'Typedland' || savedProfile.identity?.capital !== 'Typeford') fail('the saved profile should hold the typed name and capital');
+  // A flag brought as a picture file goes on the card.
+  const flagSvg = join(folder, 'flag.svg');
+  writeFileSync(flagSvg, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200"><rect width="300" height="200" fill="#123a5a"/><circle cx="150" cy="100" r="50" fill="#f2c230"/></svg>');
+  await fifth.locator('input[type="file"]').first().setInputFiles(flagSvg);
+  await fifth.getByRole('button', { name: 'Take it off' }).waitFor({ timeout: 5000 }).catch(() => fail('an uploaded flag should be on the card'));
+  if (!(await fifth.locator('.stage img.face').getAttribute('alt'))?.includes('its flag')) fail('the card in words should mention the uploaded flag');
+  console.log('A card from typed facts alone: on the card, in its Markdown, and a bad number says so. Clear empties it, Save profile starts a new profile, and a flag can be brought as a file.');
 
   // 7. The game styles: each tilts on a real button, turns over by keyboard, and downloads
   // either side at 1500 x 2100; the link brings the style and the continent back.
   for (const style of ['holo', 'arcane', 'trumps']) {
     await fifth.locator(`input[name="style"][value="${style}"]`).check({ force: true });
-    await fifth.locator('input[name="continent"][value="EU"]').check({ force: true });
+    await fifth.locator('#continent').selectOption('EU');
     const game = fifth.locator('button.game');
     await game.waitFor({ timeout: 5000 }).catch(() => fail(`${style}: no game card on the table`));
     if ((await game.getAttribute('aria-pressed')) !== 'false') fail(`${style}: a card should start face up`);
@@ -229,7 +247,7 @@ try {
   const sixth = await context.newPage();
   await sixth.goto(fifth.url(), { waitUntil: 'networkidle' });
   if (!(await sixth.locator('input[name="style"][value="trumps"]').isChecked())) fail('a link should bring the card style back');
-  if (!(await sixth.locator('input[name="continent"][value="EU"]').isChecked())) fail('a link should bring the continent back');
+  if ((await sixth.locator('#continent').inputValue()) !== 'EU') fail('a link should bring the continent back');
   if (!(await sixth.locator('#result-title').textContent())?.includes('Typedland')) fail('a link should bring the typed name back');
   console.log('The three game styles: each turns over by keyboard, downloads its side at 1500 x 2100, and comes back from its link with its continent.');
   await sixth.close();
