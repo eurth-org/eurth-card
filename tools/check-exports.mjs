@@ -187,6 +187,54 @@ try {
   console.log('Random deals an invented nation, and asks before it replaces one the visitor has changed.');
   await fourth.close();
 
+  // 6. No profile at all: facts typed in make the card, and a number that can't be read says so.
+  const fifth = await context.newPage();
+  await fifth.goto(`${home}/`, { waitUntil: 'networkidle' });
+  await fifth.getByLabel('Country', { exact: true }).fill('Typedland');
+  await fifth.locator('input[placeholder="48.2 million"]').fill('5 million');
+  await fifth.getByLabel('Form of government', { exact: true }).fill('Republic');
+  await fifth.getByRole('button', { name: 'Markdown' }).first().waitFor({ timeout: 5000 }).catch(() => {});
+  const typedOut = await fifth.locator('section[aria-labelledby="export-title"] textarea').inputValue();
+  if (!typedOut.includes('| Population | 5 million |') || !typedOut.includes('| Government | Republic |')) fail('typed facts should be on the card and in its Markdown');
+  await fifth.locator('input[placeholder="48.2 million"]').fill('lots');
+  await fifth.getByText("That isn't a number Card can read").waitFor({ timeout: 5000 }).catch(() => fail('a number that cannot be read should say so'));
+  await fifth.locator('input[placeholder="48.2 million"]').fill('5 million');
+  console.log('A card from typed facts alone: on the card, in its Markdown, and a bad number says so.');
+
+  // 7. The game styles: each tilts on a real button, turns over by keyboard, and downloads
+  // either side at 1500 x 2100; the link brings the style and the continent back.
+  for (const style of ['holo', 'arcane', 'trumps']) {
+    await fifth.locator(`input[name="style"][value="${style}"]`).check({ force: true });
+    await fifth.locator('input[name="continent"][value="EU"]').check({ force: true });
+    const game = fifth.locator('button.game');
+    await game.waitFor({ timeout: 5000 }).catch(() => fail(`${style}: no game card on the table`));
+    if ((await game.getAttribute('aria-pressed')) !== 'false') fail(`${style}: a card should start face up`);
+    await game.focus();
+    await fifth.keyboard.press('Enter');
+    if ((await game.getAttribute('aria-pressed')) !== 'true') fail(`${style}: Enter should turn the card over`);
+    for (const [button, type] of [['PNG', 'png'], ['WebP', 'webp']]) {
+      const [download] = await Promise.all([fifth.waitForEvent('download'), fifth.getByRole('button', { name: button, exact: true }).click()]);
+      const file = join(folder, download.suggestedFilename());
+      await download.saveAs(file);
+      const size = pictureSize(new Uint8Array(readFileSync(file)));
+      if (!size || size.type !== type || size.width !== 1500 || size.height !== 2100) fail(`${style} back as ${button}: wanted ${type} 1500 x 2100, got ${size ? `${size.type} ${size.width} x ${size.height}` : 'no picture'}`);
+      if (download.suggestedFilename() !== `typedland-card-${style}-back.${type}`) fail(`${style}: an odd file name: ${download.suggestedFilename()}`);
+    }
+    await game.focus();
+    await fifth.keyboard.press('Space');
+    if ((await game.getAttribute('aria-pressed')) !== 'false') fail(`${style}: Space should turn the card back`);
+  }
+  await fifth.waitForFunction(() => new URLSearchParams(location.search).has('c'), null, { timeout: 5000 });
+  await fifth.waitForTimeout(400);
+  const sixth = await context.newPage();
+  await sixth.goto(fifth.url(), { waitUntil: 'networkidle' });
+  if (!(await sixth.locator('input[name="style"][value="trumps"]').isChecked())) fail('a link should bring the card style back');
+  if (!(await sixth.locator('input[name="continent"][value="EU"]').isChecked())) fail('a link should bring the continent back');
+  if (!(await sixth.locator('#result-title').textContent())?.includes('Typedland')) fail('a link should bring the typed name back');
+  console.log('The three game styles: each turns over by keyboard, downloads its side at 1500 x 2100, and comes back from its link with its continent.');
+  await sixth.close();
+  await fifth.close();
+
   if (errors.length) fail(`the page reported errors:\n    ${errors.join('\n    ')}`);
 } finally {
   await browser.close();
