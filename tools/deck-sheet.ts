@@ -46,7 +46,8 @@ function card(data: CardData, style: StyleId, continent: ContinentId | undefined
 
 const css = `
 :root{color-scheme:light dark;--ground:#f2f1ee;--ink:#1c1d21;--muted:#4a4e57;--line:#c9ccd1;--raised:#fff}
-@media (prefers-color-scheme:dark){:root{--ground:#002b36;--ink:#fcf6e1;--muted:#bac1b5;--line:#476068;--raised:#0d353f}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ground:#002b36;--ink:#fcf6e1;--muted:#bac1b5;--line:#476068;--raised:#0d353f}}
+:root[data-theme="dark"]{--ground:#002b36;--ink:#fcf6e1;--muted:#bac1b5;--line:#476068;--raised:#0d353f}
 *{box-sizing:border-box}
 body{margin:0;padding:24px 20px 80px;background:var(--ground);color:var(--ink);font:17px/1.5 system-ui,Arial,sans-serif}
 main{max-width:1240px;margin:0 auto}
@@ -125,7 +126,9 @@ const full = nations[0]!.data;
 const random = [11, 42, 77].map((seed) => randomCard(seeded(seed)));
 
 let html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Card styles: examples for review</title><style>${css}</style>
+<title>Card style examples</title>
+<meta name="claude:search" content="A review page of trading-card styles for a country fact card maker. It shows invented nations as upright game cards in three styles and seven continent colours. Move the pointer over a card to tilt it and click to turn it over; one style has a holographic foil shine. A contact sheet of card designs, with a table of colour contrast.">
+<style>${css}</style>
 <main>
 <h1>Card styles: examples for review</h1>
 <p>Three game-card styles for Card, drawn by the tool's own engine on the branch <code>card-styles</code>. Not in the tool yet, and not live. The names are Stijn's working titles.</p>
