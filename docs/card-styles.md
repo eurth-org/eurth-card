@@ -43,7 +43,8 @@ Every number is judged on its own card, against **fixed bands**, never against o
 - Examples: `npm run deck` writes `out/card-styles.html`, one file to open from disk: the four example nations in each style, one nation in all seven continent colours, three random nations, and the table of colours with their contrast. Each card tilts, shines (Pokémon only) and flips as it will in the tool. It replaces the earlier private preview.
 - Stijn's answers of 21 December 2026: the styles go live before the door, once he has approved them; the working titles stay until he renames them; the shine and the fancier look are an exception to the handbook's "flat" rule for these three styles only, and the fact card stays the default and stays within the handbook; hover-tilt is bundled.
 - Random nations now have armed forces and growth, so their game cards have both moves.
-- Not done yet, and not to be done before Stijn has seen the examples: the choice of style in the tool (`src/tool/Card.svelte`), the continent picker, the style and continent in the link, PNG and WebP downloads of each side, and the styles' own names.
+- **22 December 2026:** redrawn after Stijn's review (a foil frame, rays and tokens for the monster style; a natural pattern picked by a number, a book face and parchment for the spell style; a banner, six rows and a star on the strongest number for the numbers style), and put into the tool on this branch: the style choice, the continent picker, New pattern, the tilt and the turn, both sides as pictures, and style, continent and pattern in the link. Not pushed.
+- Was listed as not done before that: the choice of style in the tool (`src/tool/Card.svelte`), the continent picker, the style and continent in the link, PNG and WebP downloads of each side, and the styles' own names.
 
 ## Source
 

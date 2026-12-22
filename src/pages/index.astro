@@ -1,8 +1,8 @@
 ---
 // The card maker, and under it what newcomers and search engines both want: what it is, how to
 // use it, and answers to the usual questions (also given to search engines as structured data).
-import { faqPage, webApplication } from '@eurth/style/build';
-import { faBookAtlas, faLayerGroup } from '@fortawesome/free-solid-svg-icons';
+import { faqPage, ref, webApplication } from '@eurth/style/build';
+import { faBookAtlas, faLayerGroup, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
 import Page from '@eurth/style/components/Page.astro';
 import ThanksItem from '@eurth/style/components/ThanksItem.astro';
 import { site } from '../../eurth.config.mjs';
@@ -68,6 +68,8 @@ const faq = [
         'A written description of every card',
         'Markdown, a wiki infobox and JSON exports',
         'Random invented nations',
+        'Facts typed in, with no file needed',
+        'Three game-card styles that tilt and turn over',
       ],
     }),
     faqPage(faq),
@@ -115,6 +117,10 @@ const faq = [
   <!-- Card's own lines of the footer's "With thanks": what it takes after, and whose work it stands on. -->
   <ThanksItem slot="thanks" icon={faBookAtlas}>Card takes after the fact boxes of encyclopaedias and almanacs, and the cards children trade about everything else.</ThanksItem>
   <ThanksItem slot="thanks" icon={faLayerGroup}>It stands on every other Eurth tool: each one fills a part of the profile, and Card only lays them out.</ThanksItem>
+  <ThanksItem slot="thanks" icon={faWandMagicSparkles}>
+    The game cards lean and catch the light thanks to Simon Goellner: the tilt is his <a href={ref('https://hover-tilt.simey.me/', site.host)}>hover-tilt</a>, and the
+    shine was learned from his <a href={ref('https://poke-holo.simey.me/', site.host)}>showcase of card effects</a>.
+  </ThanksItem>
 </Page>
 
 <style>
