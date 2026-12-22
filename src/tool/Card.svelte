@@ -14,7 +14,7 @@
    *     eurth.config.mjs or the list of tools.
    */
   import { faMarkdown, faWikipediaW } from '@fortawesome/free-brands-svg-icons';
-  import { faCheck, faCircleCheck, faCirclePlus, faFileCode, faFileExport, faFolderOpen, faIdCard, faLandmark, faListCheck, faPenToSquare, faRotateLeft, faShareNodes, faSliders } from '@fortawesome/free-solid-svg-icons';
+  import { faCheck, faCircleCheck, faCirclePlus, faFileCode, faFileExport, faFolderOpen, faIdCard, faLandmark, faLeaf, faListCheck, faPenToSquare, faRotate, faRotateLeft, faShareNodes, faSliders } from '@fortawesome/free-solid-svg-icons';
   import { createProfile, getSection, pickProfile, setSection, type EurthProfile, type ProfileError } from '@eurth/profile';
   import ProfileButtons from '@eurth/profile/ProfileButtons.svelte';
   import { calm, download, fileSlug, markdownText, pictureFilename, playTones, toast } from '@eurth/style';
@@ -25,13 +25,15 @@
   import ShareButtons from '@eurth/style/components/ShareButtons.svelte';
   import { lineDownloadOutline } from '@eurth/style/line';
   import { onMount, untrack } from 'svelte';
+  import { CONTINENTS, STYLES, type CardStyle, type ContinentId } from '../card/deck.ts';
+  import { renderDeck, type DeckOptions } from '../card/deck-render.ts';
   import { describe, summary, title } from '../card/describe.ts';
   import { EDIT_GROUPS, hasEdits, identityWith, profileWith, shown, typedSections, unread, withEdits, type Edits, type FormField } from '../card/edit.ts';
   import { facts } from '../card/facts.ts';
   import { DEFAULT_FORMAT, DEFAULT_LAYOUT, DEFAULT_THEME, FORMATS, LAYOUTS, THEMES, type FormatId, type LayoutId, type ThemeId } from '../card/formats.ts';
   import { infobox, isSvgName, pngName, type WikiFile } from '../card/infobox.ts';
   import { layout } from '../card/layout.ts';
-  import { LINK_PARAM, cardLink, readLink, type CardLink } from '../card/link.ts';
+  import { LINK_PARAM, MAX_PATTERN, cardLink, readLink, type CardLink } from '../card/link.ts';
   import { json, markdown } from '../card/markdown.ts';
   import { SECTIONS, SECTION_LABEL, complete, displayName, type CardData, type SectionName } from '../card/model.ts';
   import { randomCard } from '../card/random.ts';
@@ -39,7 +41,8 @@
   import { dataAddress, render, type Theme } from '../card/render.ts';
   import type { Measure } from '../card/text.ts';
   import { browserMeasure } from './measure.ts';
-  import { cardPicture, lonePicture, type PictureType } from './picture.ts';
+  import GameCard from './GameCard.svelte';
+  import { cardPicture, deckPicture, lonePicture, type PictureType } from './picture.ts';
 
   let {
     siteName,
@@ -70,6 +73,12 @@
   let format = $state<FormatId>(DEFAULT_FORMAT);
   let layoutId = $state<LayoutId>(DEFAULT_LAYOUT);
   let theme = $state<ThemeId>(DEFAULT_THEME);
+  // The fact card, or the same card as a game card: its continent, the pattern of its frame,
+  // and which side is up.
+  let style = $state<CardStyle>('fact');
+  let continent = $state<ContinentId | ''>('');
+  let pattern = $state<number | undefined>(undefined);
+  let turned = $state(false);
 
   let ready = $state(false);
   let measure = $state.raw<Measure | undefined>(undefined);
@@ -92,13 +101,22 @@
   // The visitor's own nation is on the table: Random would replace it, so Random asks first.
   const mine = $derived(origin === 'profile' || origin === 'link' || hasEdits(edits));
   // Nothing of the visitor's is on the table yet: the address stays plain.
-  const pristine = $derived(origin === 'sample' && !hasEdits(edits) && format === DEFAULT_FORMAT && layoutId === DEFAULT_LAYOUT && theme === DEFAULT_THEME);
+  const pristine = $derived(
+    origin === 'sample' && !hasEdits(edits) && format === DEFAULT_FORMAT && layoutId === DEFAULT_LAYOUT && theme === DEFAULT_THEME && style === 'fact' && !continent && !pattern,
+  );
+
+  // A game card: both sides drawn by the engine, as pictures.
+  const game = $derived(style === 'fact' ? null : STYLES.find((entry) => entry.id === style) ?? null);
+  const deck = $derived<DeckOptions | null>(
+    style === 'fact' ? null : { style, continent: continent || undefined, seed: pattern, side: 'front', sans: themes.light.sans, mono: themes.light.mono, gold: themes.light.gold, measure },
+  );
+  const faces = $derived(deck ? { front: dataAddress(renderDeck(data, deck).svg), back: dataAddress(renderDeck(data, { ...deck, side: 'back' }).svg) } : null);
 
   // The link is made off to one side (compressing takes a moment) and the address bar follows.
   let link = $state.raw<CardLink>(untrack(() => ({ url: `${siteUrl}/`, length: siteUrl.length + 1, verdict: 'fine' })));
   let turn = 0;
   $effect(() => {
-    const state = { data, format, layout: layoutId, theme };
+    const state = { data, format, layout: layoutId, theme, style, continent: continent || undefined, pattern };
     const here = ready ? `${location.origin}${location.pathname}` : `${siteUrl}/`;
     const plain = pristine;
     const now = ++turn;
@@ -127,6 +145,9 @@
         format = arrived.format;
         layoutId = arrived.layout;
         theme = arrived.theme;
+        style = arrived.style ?? 'fact';
+        continent = arrived.continent ?? '';
+        pattern = arrived.pattern;
         origin = 'link';
         deal(arrived.data);
       } else {
@@ -139,6 +160,7 @@
   // The signature touch: the card is dealt onto the table and flips face up.
   function deal(card: CardData) {
     dealt++;
+    turned = false;
     moving = !calm();
     if (moving) playTones([[196, 0, 0.03], [294, 0.3, 0.035]], { length: 0.09 });
     // The easter egg: a nation with every section filled.
@@ -180,6 +202,10 @@
     format = DEFAULT_FORMAT;
     layoutId = DEFAULT_LAYOUT;
     theme = DEFAULT_THEME;
+    style = 'fact';
+    continent = '';
+    pattern = undefined;
+    turned = false;
     origin = 'sample';
     toast('A clear table.');
   }
@@ -217,11 +243,21 @@
     }
   }
 
+  // A new pattern for a game card's frame: any number will do, and the link remembers it.
+  function repattern() {
+    pattern = 1 + Math.floor(Math.random() * MAX_PATTERN);
+  }
+
+  // The picture to hand over: the fact card, or the side of the game card that is showing.
+  const makePicture = (type: PictureType = 'image/png'): Promise<Blob> =>
+    deck ? deckPicture(data, { ...deck, side: turned ? 'back' : 'front' }, type) : cardPicture(placed, data, themes[theme], type);
+
   // The file is named for what the browser made: one that can't write WebP hands back a PNG.
   async function save(type: PictureType) {
     try {
-      const blob = await cardPicture(placed, data, themes[theme], type);
-      const file = pictureFilename(`${fileSlug(name, 'nation')}-card-${format}`, blob, type);
+      const blob = await makePicture(type);
+      const which = deck ? `${style}-${turned ? 'back' : 'front'}` : format;
+      const file = pictureFilename(`${fileSlug(name, 'nation')}-card-${which}`, blob, type);
       download(blob, file.filename);
       if (file.note) toast(file.note);
     } catch {
@@ -332,6 +368,52 @@
 
     <section class="eu-card" aria-labelledby="shape-title">
       <h2 class="eu-card-title" id="shape-title"><span class="eu-step">3</span><Icon icon={faSliders} /> The card</h2>
+      <fieldset class="options">
+        <legend class="eu-label">Card style</legend>
+        <div class="eu-row">
+          <label class="eu-pill" data-tip="The country fact card: flat, in six sizes and three layouts.">
+            <input type="radio" name="style" value="fact" bind:group={style} />
+            <span class="eu-check"><Icon icon={faCheck} /></span>
+            Fact card
+          </label>
+          {#each STYLES as entry (entry.id)}
+            <label class="eu-pill" data-tip={entry.about}>
+              <input type="radio" name="style" value={entry.id} bind:group={style} />
+              <span class="eu-check"><Icon icon={faCheck} /></span>
+              {entry.name}
+            </label>
+          {/each}
+        </div>
+      </fieldset>
+
+      {#if game}
+        <p class="eu-help">{game.about} A game card is upright, 63 by 88 mm, with a front and a back: press the card to turn it over.</p>
+        <fieldset class="options">
+          <legend class="eu-label">Continent</legend>
+          <div class="eu-row">
+            <label class="eu-pill">
+              <input type="radio" name="continent" value="" bind:group={continent} />
+              <span class="eu-check"><Icon icon={faCheck} /></span>
+              None
+            </label>
+            {#each CONTINENTS as entry (entry.id)}
+              <label class="eu-pill">
+                <input type="radio" name="continent" value={entry.id} bind:group={continent} />
+                <span class="eu-check"><Icon icon={faCheck} /></span>
+                <span class="eu-data">{entry.id}</span>
+                {entry.name}
+              </label>
+            {/each}
+          </div>
+          <p class="eu-help">The card takes its continent's colour, and its two letters sit in the corner. A profile has no place for a continent yet, so the card's link carries it.</p>
+        </fieldset>
+        {#if style === 'arcane'}
+          <div class="eu-row">
+            <button type="button" class="eu-btn" data-click="tumble" onclick={repattern}><Icon icon={faLeaf} /> New pattern</button>
+          </div>
+          <p class="eu-help">The frame carries a natural pattern: leaves, veins, ripples, pebbles or bark. The link remembers which.</p>
+        {/if}
+      {:else}
       <label class="eu-field">
         <span class="eu-label">Format</span>
         <select class="eu-select" bind:value={format} aria-describedby="format-help">
@@ -367,6 +449,7 @@
           {/each}
         </div>
       </fieldset>
+      {/if}
     </section>
 
     <section class="eu-card" aria-labelledby="sections-title">
@@ -400,25 +483,42 @@
 
   <div class="result">
     <section class="eu-card" aria-labelledby="result-title">
-      <h2 class="eu-card-title" id="result-title">
-        <Icon icon={faIdCard} /> {name}: {size.name.toLowerCase()} <span class="eu-count">{size.width} × {size.height}</span>
-      </h2>
+      {#if game && faces}
+        <h2 class="eu-card-title" id="result-title">
+          <Icon icon={faIdCard} /> {name}: {game.name} card, the {turned ? 'back' : 'front'} <span class="eu-count">1500 × 2100</span>
+        </h2>
 
-      <div class="table">
-        {#key dealt}
-          <div class="dealt" class:deal={moving && dealt > 0} style:--ratio={size.width / size.height}>
-            <img class="face" src={picture} alt={description} width={size.width} height={size.height} />
-            <div class="back" aria-hidden="true"></div>
-          </div>
-        {/key}
-      </div>
+        <div class="table game-table">
+          <GameCard front={faces.front} back={faces.back} style={game.id} {name} words={description} still={ready && calm()} bind:turned />
+        </div>
 
-      <!-- The picture itself, to keep: beside the picture. -->
-      <div class="eu-row">
-        <span class="eu-help">Download as</span>
-        <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/png')}><Line icon={lineDownloadOutline} /> PNG</button>
-        <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/webp')}><Line icon={lineDownloadOutline} /> WebP</button>
-      </div>
+        <div class="eu-row">
+          <button type="button" class="eu-btn" data-click="spin" onclick={() => (turned = !turned)}><Icon icon={faRotate} /> Turn it over</button>
+          <span class="eu-help">Download this side as</span>
+          <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/png')}><Line icon={lineDownloadOutline} /> PNG</button>
+          <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/webp')}><Line icon={lineDownloadOutline} /> WebP</button>
+        </div>
+      {:else}
+        <h2 class="eu-card-title" id="result-title">
+          <Icon icon={faIdCard} /> {name}: {size.name.toLowerCase()} <span class="eu-count">{size.width} × {size.height}</span>
+        </h2>
+
+        <div class="table">
+          {#key dealt}
+            <div class="dealt" class:deal={moving && dealt > 0} style:--ratio={size.width / size.height}>
+              <img class="face" src={picture} alt={description} width={size.width} height={size.height} />
+              <div class="back" aria-hidden="true"></div>
+            </div>
+          {/key}
+        </div>
+
+        <!-- The picture itself, to keep: beside the picture. -->
+        <div class="eu-row">
+          <span class="eu-help">Download as</span>
+          <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/png')}><Line icon={lineDownloadOutline} /> PNG</button>
+          <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/webp')}><Line icon={lineDownloadOutline} /> WebP</button>
+        </div>
+      {/if}
 
       <details class="words">
         <summary>The card in words</summary>
@@ -437,7 +537,7 @@
         {forumBody}
         description={() => description}
         markdown={() => markdown(data, shareUrl)}
-        picture={() => cardPicture(placed, data, themes[theme])}
+        picture={() => makePicture()}
         heading={`Share ${name}`}
         said={{ link: 'Link copied: the whole card is in it.', picture: 'Picture copied, at its full size.' }}
       >
@@ -637,6 +737,12 @@
   .description {
     margin: 0;
     white-space: pre-line;
+  }
+
+  /* A game card needs room to lean: nothing is clipped at the table's edge. */
+  .game-table {
+    overflow: visible;
+    padding-block: var(--space-6);
   }
 
   .explain {

@@ -4,6 +4,7 @@
 // profile carries is ever put into the page as markup: every SVG here goes through an image.
 
 import * as clean from '../card/clean.ts';
+import { renderDeck, type DeckOptions } from '../card/deck-render.ts';
 import type { Placed, PictureBox } from '../card/layout.ts';
 import type { CardData, Picture } from '../card/model.ts';
 import { render, type Theme } from '../card/render.ts';
@@ -85,6 +86,35 @@ export async function lonePicture(source: Picture, width = 1200): Promise<Blob> 
   context.drawImage(await image(sized(source.svg, width, height)), 0, 0, width, height);
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be made.'))), 'image/png');
+  });
+}
+
+/**
+ * One side of a game card as a PNG or WebP, at twice the card's drawn size (1500 by 2100: a
+ * playing card at 600 dots to the inch). The card first, then the flag and arms laid over it,
+ * as the fact card is made.
+ */
+export async function deckPicture(data: CardData, options: DeckOptions, type: PictureType = 'image/png', scale = 2): Promise<Blob> {
+  const drawn = renderDeck(data, { ...options, pictures: false });
+  const canvas = document.createElement('canvas');
+  canvas.width = drawn.width * scale;
+  canvas.height = drawn.height * scale;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('This browser has no canvas to draw on.');
+  context.drawImage(await image(sized(drawn.svg, canvas.width, canvas.height)), 0, 0, canvas.width, canvas.height);
+  for (const box of drawn.pictures) {
+    const source = box.which === 'flag' ? data.flag : data.arms;
+    if (!source) continue;
+    const [x, y, width, height] = [box.x * scale, box.y * scale, box.w * scale, box.h * scale];
+    context.drawImage(await image(sized(source.svg, width * 2, height * 2)), x, y, width, height);
+    if (box.which === 'flag') {
+      context.strokeStyle = '#c9ccd1';
+      context.lineWidth = 1.5 * scale;
+      context.strokeRect(x, y, width, height);
+    }
+  }
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be made.'))), type, 0.92);
   });
 }
 

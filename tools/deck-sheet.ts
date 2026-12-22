@@ -25,11 +25,12 @@ const tilt = readFileSync(new URL('../node_modules/hover-tilt/dist/hover-tilt.js
 // Each example nation on a continent of its own, so the page shows several colours at once.
 const HOME: Record<string, ContinentId> = { calderwyn: 'EU', teland: 'MA', vantmoor: 'TH', hesperwick: 'AU' };
 
-function card(data: CardData, style: StyleId, continent: ContinentId | undefined, size = ''): string {
+function card(data: CardData, style: StyleId, continent: ContinentId | undefined, seed?: number, caption?: string): string {
+  const size = '';
   const name = displayName(data);
   const title = STYLES.find((entry) => entry.id === style)?.name ?? style;
   const place = CONTINENTS.find((entry) => entry.id === continent)?.name;
-  const face = (side: 'front' | 'back'): string => dataAddress(renderDeck(data, { style, continent, side }).svg);
+  const face = (side: 'front' | 'back'): string => dataAddress(renderDeck(data, { style, continent, side, seed }).svg);
   const label = `${name}, ${title} card${place ? `, ${place}` : ''}`;
   return `<figure class="slot ${size}">
   <hover-tilt class="tilt" tilt-factor="1.2" scale-factor="1.06" glare-intensity="0" shadow shadow-blur="28" exit-delay="120">
@@ -40,7 +41,7 @@ function card(data: CardData, style: StyleId, continent: ContinentId | undefined
       </span>
     </button>
   </hover-tilt>
-  <figcaption>${escape(name)}${place ? ` · ${escape(place)}` : ' · no continent'}</figcaption>
+  <figcaption>${caption ? escape(caption) : `${escape(name)}${place ? ` · ${escape(place)}` : ' · no continent'}`}</figcaption>
 </figure>`;
 }
 
@@ -139,6 +140,10 @@ for (const style of STYLES) {
   for (const nation of nations) html += card(nation.data, style.id, HOME[nation.id]);
   html += '</div>';
 }
+
+html += `<h2>The Magic frame, dealt again</h2><p class="note">The frame of the Magic style carries a natural pattern in the continent's colour: leaves, veins, ripples, pebbles or bark. A number picks it, so the same card always looks the same; in the tool a button will deal a new one and the link will remember it. Here is one nation with eight of them.</p><div class="row">`;
+for (const [index, continent] of (['EU', 'MA', 'TH', 'AU', 'AN', 'AL', 'AR', 'EU'] as const).entries()) html += card(nations[2]!.data, 'arcane', continent, index + 1, `Pattern ${index + 1}`);
+html += '</div>';
 
 html += `<h2>The seven continents</h2><p class="note">One nation, Calderwyn, in each continent's colour from the wiki, and with none chosen. The two letters in the badge say which continent it is, so the colour is never the only cue.</p>`;
 for (const style of STYLES) {

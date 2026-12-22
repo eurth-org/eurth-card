@@ -146,6 +146,8 @@ export function traits(data: CardData): Trait[] {
 
 /** A move of the monster style: a name, what it rests on, and its damage. */
 export interface Move {
+  /** What the move draws on: it decides the symbol on its tokens. */
+  kind: 'forces' | 'gdp' | 'population';
   name: string;
   detail: string;
   damage: number;
@@ -167,13 +169,13 @@ export function holoStats(data: CardData): HoloStats {
   const first = traits(data)[0];
   if (first) out.ability = first;
   if (rated.forces !== undefined && data.activeMilitary !== undefined) {
-    out.moves.push({ name: 'Call to arms', detail: `${format.count(data.activeMilitary)} active troops`, damage: rated.forces * 10 });
+    out.moves.push({ kind: 'forces', name: 'Call to arms', detail: `${format.count(data.activeMilitary)} active troops`, damage: rated.forces * 10 });
   }
   if (rated.gdp !== undefined && data.gdpUsd !== undefined) {
-    out.moves.push({ name: 'Market force', detail: `GDP of ${format.money(data.gdpUsd)}`, damage: rated.gdp * 10 });
+    out.moves.push({ kind: 'gdp', name: 'Market force', detail: `GDP of ${format.money(data.gdpUsd)}`, damage: rated.gdp * 10 });
   }
   if (out.moves.length < 2 && rated.population !== undefined && data.population !== undefined) {
-    out.moves.push({ name: 'Strength in numbers', detail: `${format.count(data.population)} people`, damage: rated.population * 10 });
+    out.moves.push({ kind: 'population', name: 'Strength in numbers', detail: `${format.count(data.population)} people`, damage: rated.population * 10 });
   }
   if (data.areaKm2 !== undefined) out.foot.push({ label: 'Area', value: format.area(data.areaKm2) });
   if (data.gdpUsd !== undefined && data.population) out.foot.push({ label: 'Per person', value: format.money(Math.round(data.gdpUsd / data.population)) });
@@ -218,18 +220,22 @@ export function arcaneStats(data: CardData): ArcaneStats {
 export interface TrumpRow {
   label: string;
   value: string;
+  /** How the number rates on its fixed band, 1 to 10; absent where the profile has none. */
+  rating?: number;
 }
 
 /** The six rows, always in the same order, so two cards can be read against each other. */
 export function trumpRows(data: CardData): TrumpRow[] {
   const { population, areaKm2, gdpUsd, activeMilitary, lifeExpectancy } = data;
+  const rated = ratings(data);
   const none = '—';
+  const row = (label: string, value: string | undefined, rating: number | undefined): TrumpRow => (value === undefined ? { label, value: none } : { label, value, rating });
   return [
-    { label: 'Population', value: population === undefined ? none : format.count(population) },
-    { label: 'Area', value: areaKm2 === undefined ? none : format.area(areaKm2) },
-    { label: 'GDP', value: gdpUsd === undefined ? none : format.money(gdpUsd) },
-    { label: 'GDP per person', value: gdpUsd === undefined || !population ? none : format.money(Math.round(gdpUsd / population)) },
-    { label: 'Armed forces', value: activeMilitary === undefined ? none : format.count(activeMilitary) },
-    { label: 'Life expectancy', value: lifeExpectancy === undefined ? none : `${format.group(lifeExpectancy, 1)} years` },
+    row('Population', population === undefined ? undefined : format.count(population), rated.population),
+    row('Area', areaKm2 === undefined ? undefined : format.area(areaKm2), rated.area),
+    row('GDP', gdpUsd === undefined ? undefined : format.money(gdpUsd), rated.gdp),
+    row('GDP per person', gdpUsd === undefined || !population ? undefined : format.money(Math.round(gdpUsd / population)), rated.gdpPerPerson),
+    row('Armed forces', activeMilitary === undefined ? undefined : format.count(activeMilitary), rated.forces),
+    row('Life expectancy', lifeExpectancy === undefined ? undefined : `${format.group(lifeExpectancy, 1)} years`, rated.lifeExpectancy),
   ];
 }

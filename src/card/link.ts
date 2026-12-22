@@ -18,6 +18,7 @@ import {
   type LayoutId,
   type ThemeId,
 } from './formats.ts';
+import { CONTINENTS, STYLES, continentOf, styleOf, type CardStyle, type ContinentId } from './deck.ts';
 import { SECTIONS, type CardData, type SectionName } from './model.ts';
 import { readCard } from './read.ts';
 
@@ -41,7 +42,16 @@ export interface CardState {
   format: FormatId;
   layout: LayoutId;
   theme: ThemeId;
+  /** The fact card, or one of the game styles. Absent means the fact card. */
+  style?: CardStyle;
+  /** The continent a game card is tinted for; the profile has no place for it, so the link has. */
+  continent?: ContinentId;
+  /** The number that picks the pattern of a game card's frame. */
+  pattern?: number;
 }
+
+/** The largest pattern number a link carries. */
+export const MAX_PATTERN = 999_999;
 
 // The plain facts, under two-letter keys.
 const FIELDS = {
@@ -116,6 +126,13 @@ export function pack(state: CardState): Packed {
     LAYOUTS.findIndex((entry) => entry.id === state.layout),
     THEMES.findIndex((entry) => entry.id === state.theme),
   ];
+  // The game styles came later: a link made before them has three numbers here, and reads on.
+  options.push(
+    state.style && state.style !== 'fact' ? STYLES.findIndex((entry) => entry.id === state.style) + 1 : 0,
+    state.continent ? CONTINENTS.findIndex((entry) => entry.id === state.continent) + 1 : 0,
+    state.pattern ?? 0,
+  );
+  while (options.length > 3 && options[options.length - 1] === 0) options.pop();
   if (options.some((index) => index > 0)) out.o = options;
   return out;
 }
@@ -209,7 +226,21 @@ export function unpack(value: unknown): CardState | null {
     format: formatOf(pick(FORMATS, options[0])).id,
     layout: layoutOf(pick(LAYOUTS, options[1])),
     theme: themeOf(pick(THEMES, options[2])),
+    ...moreOf(options),
   };
+}
+
+/** The style, continent and pattern a link names, each only where it names a real one. */
+function moreOf(options: unknown[]): Pick<CardState, 'style' | 'continent' | 'pattern'> {
+  const out: Pick<CardState, 'style' | 'continent' | 'pattern'> = {};
+  const index = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) ? value : 0);
+  const style = styleOf(STYLES[index(options[3]) - 1]?.id);
+  if (style !== 'fact') out.style = style;
+  const continent = continentOf(CONTINENTS[index(options[4]) - 1]?.id);
+  if (continent) out.continent = continent.id;
+  const pattern = clean.number(options[5], 1, MAX_PATTERN, { integer: true });
+  if (pattern !== undefined) out.pattern = pattern;
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------
