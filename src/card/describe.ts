@@ -3,7 +3,7 @@
 
 import { facts } from './facts.ts';
 import * as format from './format.ts';
-import { displayName, type CardData } from './model.ts';
+import { displayName, timelineEra, type CardData } from './model.ts';
 
 /** "Kingdom of Calderwyn: country fact card". */
 export function title(data: CardData): string {
@@ -51,7 +51,7 @@ export function describe(data: CardData): string {
   const timeline = data.timeline;
   if (timeline) {
     lines.push(`${timeline.title ?? 'History'}:`);
-    for (const event of timeline.events) lines.push(ending(`${format.year(event.year, data.era)}: ${event.title}`));
+    for (const event of timeline.events) lines.push(ending(`${format.year(event.year, timelineEra(data))}: ${event.title}`));
   }
   return lines.join('\n');
 }

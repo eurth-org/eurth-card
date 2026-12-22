@@ -5,7 +5,7 @@
 import { facts as allFacts, type Fact, type FactId } from './facts.ts';
 import * as format from './format.ts';
 import { formatOf, layoutOf, type FormatId, type LayoutId } from './formats.ts';
-import { complete, displayName, type CardData, type Picture, type TimelineEvent } from './model.ts';
+import { complete, displayName, timelineEra, type CardData, type Picture, type TimelineEvent } from './model.ts';
 import { spread } from './read.ts';
 import { seatCaption, seatChart, type SeatChart } from './seats.ts';
 import { estimate, fit, type Measure } from './text.ts';
@@ -475,7 +475,7 @@ function seatsBlock(context: Context, w: number, withLegend: boolean, side: bool
 }
 
 function yearLabel(context: Context, event: TimelineEvent): string {
-  return format.year(event.year, context.data.era);
+  return format.year(event.year, timelineEra(context.data));
 }
 
 /** The timeline along a line, one column to an event. */

@@ -14,7 +14,7 @@
    *     eurth.config.mjs or the list of tools.
    */
   import { faMarkdown, faWikipediaW } from '@fortawesome/free-brands-svg-icons';
-  import { faCheck, faCircleCheck, faCirclePlus, faFileCode, faFileExport, faFolderOpen, faIdCard, faLandmark, faListCheck, faRotateLeft, faShareNodes, faSliders } from '@fortawesome/free-solid-svg-icons';
+  import { faCheck, faCircleCheck, faCirclePlus, faFileCode, faFileExport, faFolderOpen, faIdCard, faLandmark, faListCheck, faPenToSquare, faRotateLeft, faShareNodes, faSliders } from '@fortawesome/free-solid-svg-icons';
   import { createProfile, getSection, pickProfile, setSection, type EurthProfile, type ProfileError } from '@eurth/profile';
   import ProfileButtons from '@eurth/profile/ProfileButtons.svelte';
   import { calm, download, fileSlug, markdownText, pictureFilename, playTones, toast } from '@eurth/style';
@@ -26,7 +26,7 @@
   import { lineDownloadOutline } from '@eurth/style/line';
   import { onMount, untrack } from 'svelte';
   import { describe, summary, title } from '../card/describe.ts';
-  import { hasEdits, identityWith, withEdits, type Edits } from '../card/edit.ts';
+  import { EDIT_GROUPS, hasEdits, identityWith, profileWith, shown, typedSections, unread, withEdits, type Edits, type FormField } from '../card/edit.ts';
   import { facts } from '../card/facts.ts';
   import { DEFAULT_FORMAT, DEFAULT_LAYOUT, DEFAULT_THEME, FORMATS, LAYOUTS, THEMES, type FormatId, type LayoutId, type ThemeId } from '../card/formats.ts';
   import { infobox, isSvgName, pngName, type WikiFile } from '../card/infobox.ts';
@@ -78,6 +78,9 @@
   let moving = $state(false);
 
   const data = $derived(withEdits(source, edits));
+  // Number fields holding something that isn't a number, and the sections that hold typed facts.
+  const bad = $derived(unread(edits));
+  const typed = $derived(typedSections(edits));
   const size = $derived(FORMATS.find((entry) => entry.id === format) ?? FORMATS[0]);
   const placed = $derived(layout(data, { format, layout: layoutId, measure }));
   const svg = $derived(render(placed, data, themes[theme]));
@@ -193,7 +196,7 @@
 
   // The infobox is Wiki's own writing. A loaded profile is read as Wiki reads it, typed changes
   // included; a card from a link, a random one or the example speaks for itself.
-  const wiki = $derived(infobox(data, { profile: origin === 'profile' ? saved : undefined, wikiSite }));
+  const wiki = $derived(infobox(data, { profile: origin === 'profile' ? profileWith(profile, edits) : undefined, wikiSite }));
 
   // The card as text, for the Export panel: Markdown first (the forum takes it), then the
   // infobox for IIWiki, then JSON.
@@ -240,6 +243,31 @@
   );
 </script>
 
+{#snippet fields(list: readonly FormField[])}
+  <div class="pair">
+    {#each list as field (field.id)}
+      {@const wrong = bad.includes(field.id)}
+      <label class="eu-field">
+        <span class="eu-label">{field.label}</span>
+        <input
+          class="eu-input"
+          value={edits[field.id] ?? shown(source, field.id)}
+          oninput={(event) => (edits[field.id] = event.currentTarget.value)}
+          maxlength={field.kind === 'text' ? field.max : field.kind === 'list' ? 240 : 40}
+          placeholder={field.placeholder}
+          autocomplete="off"
+          aria-invalid={wrong}
+        />
+        {#if wrong}
+          <span class="eu-error">That isn't a number Card can read. Try something like {field.placeholder}.</span>
+        {:else if field.help}
+          <span class="eu-help">{field.help}</span>
+        {/if}
+      </label>
+    {/each}
+  </div>
+{/snippet}
+
 <div class="card-tool">
   <form class="controls" onsubmit={(event) => event.preventDefault()}>
     <div class="eu-row">
@@ -265,25 +293,45 @@
       <div class="eu-row">
         <button type="button" class="eu-btn eu-btn--primary" data-click="bounce" onclick={load}><Icon icon={faFolderOpen} /> Load profile</button>
       </div>
+      <details class="words">
+        <summary>What is a profile file?</summary>
+        <div class="eu-muted explain">
+          <p>
+            One small file, named after your nation and ending in <span class="eu-data">.eurth.json</span>. Every Eurth tool can open it, and each adds its own part:
+            the flag, the government, the numbers.
+          </p>
+          <p>
+            <strong>To get one,</strong> press Save profile in any Eurth tool. The file lands with your downloads. <strong>To use it here,</strong> press Load
+            profile and pick it, or drag it onto this page. It is read on your own device and sent nowhere.
+          </p>
+          <p><strong>No file?</strong> You don't need one. Type what you know below, and that is a card.</p>
+        </div>
+      </details>
 
-      <label class="eu-field">
-        <span class="eu-label">Country</span>
-        <input class="eu-input" value={edits.name ?? source.name} oninput={(event) => (edits.name = event.currentTarget.value)} maxlength="80" autocomplete="off" placeholder="Your nation's name" />
-      </label>
-      <div class="pair">
-        <label class="eu-field">
-          <span class="eu-label">Capital</span>
-          <input class="eu-input" value={edits.capital ?? source.capital ?? ''} oninput={(event) => (edits.capital = event.currentTarget.value)} maxlength="80" autocomplete="off" />
-        </label>
-        <label class="eu-field">
-          <span class="eu-label">Motto</span>
-          <input class="eu-input" value={edits.motto ?? source.motto ?? ''} oninput={(event) => (edits.motto = event.currentTarget.value)} maxlength="200" autocomplete="off" />
-        </label>
-      </div>
+      {@render fields(EDIT_GROUPS[0]?.fields ?? [])}
+      <p class="eu-help">Save profile keeps these five in your profile file.</p>
+    </section>
+
+    <section class="eu-card" aria-labelledby="facts-title">
+      <h2 class="eu-card-title" id="facts-title"><span class="eu-step">2</span><Icon icon={faPenToSquare} /> The facts</h2>
+      <p class="eu-help">
+        Type what you know, or make each part in its own tool and load the profile. What you type here goes on the card, into its link and its picture. It isn't
+        written to your profile file: those parts belong to the tools that make them.
+      </p>
+      {#each EDIT_GROUPS.slice(1) as group (group.section)}
+        {@const tool = tools[group.section]}
+        <fieldset class="options">
+          <legend class="eu-label">{group.title}</legend>
+          {@render fields(group.fields)}
+          {#if tool}
+            <p class="eu-help"><a href={tool.href} data-same-tab>Or make it in {tool.name}</a>, and it travels in your profile.</p>
+          {/if}
+        </fieldset>
+      {/each}
     </section>
 
     <section class="eu-card" aria-labelledby="shape-title">
-      <h2 class="eu-card-title" id="shape-title"><span class="eu-step">2</span><Icon icon={faSliders} /> The card</h2>
+      <h2 class="eu-card-title" id="shape-title"><span class="eu-step">3</span><Icon icon={faSliders} /> The card</h2>
       <label class="eu-field">
         <span class="eu-label">Format</span>
         <select class="eu-select" bind:value={format} aria-describedby="format-help">
@@ -337,6 +385,8 @@
               <span class="eu-muted">on the card</span>
             {:else if section === 'identity'}
               <span class="eu-muted">type it in above</span>
+            {:else if typed.includes(section)}
+              <span class="eu-muted">typed in here</span>
             {:else if tool}
               <a href={tool.href} data-same-tab>Make it in {tool.name}</a>
             {:else}
@@ -587,6 +637,16 @@
   .description {
     margin: 0;
     white-space: pre-line;
+  }
+
+  .explain {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .explain p {
+    margin: 0;
   }
 
   @media (max-width: 860px) {

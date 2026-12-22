@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readCard, spread } from '../src/card/read.ts';
 import { MAX_EVENTS, MAX_PARTIES, SECTIONS, complete, displayName, missing } from '../src/card/model.ts';
+import { describe as words } from '../src/card/describe.ts';
+import { cardLink, readLink } from '../src/card/link.ts';
+import { markdown } from '../src/card/markdown.ts';
 import { bare, calderwyn, example, hesperwick, oneSection, vantmoor } from './helpers.ts';
 
 describe('the three example profiles', () => {
@@ -256,5 +259,39 @@ describe("someone else's input", () => {
   it('reads the same card twice', () => {
     expect(calderwyn()).toEqual(calderwyn());
     expect(bare()).toEqual({ name: 'Nowhere', filled: [] });
+  });
+});
+
+describe('what the other tools really write', () => {
+  it('names the monarch from Dynasty where Governmint only gives the office', () => {
+    const profile = { meta: { nation: 'Arvel' }, government: { form: 'Monarchy', headOfState: 'Monarch', headOfGovernment: 'Prime minister' }, dynasty: { monarch: 'Queen Ysolde III' } };
+    expect(readCard(profile).headOfState).toBe('Queen Ysolde III');
+    // With nobody to name, the office is still better than nothing.
+    expect(readCard({ ...profile, dynasty: {} }).headOfState).toBe('Monarch');
+    // A person named by the government stands, whatever Dynasty says.
+    expect(readCard({ ...profile, government: { headOfState: 'President Ines Tarrow' } }).headOfState).toBe('President Ines Tarrow');
+  });
+
+  it('labels a timeline’s years with the timeline’s own era, not the nation’s calendar', () => {
+    const events = [{ year: 1622, title: 'The harbour fire' }];
+    const calendar = { name: 'Lantern Reckoning', era: 'LR' };
+    // Written by hand, or by an older tool: read in the nation's calendar, as before.
+    expect(words(readCard({ calendar, timeline: { events } }))).toContain('1622 LR: The harbour fire');
+    // Made in Time with the everyday calendar: plain years, whatever calendar the nation has.
+    const everyday = readCard({ calendar, timeline: { events, definition: { calendar: null } } });
+    expect(everyday.timeline?.plain).toBe(true);
+    expect(words(everyday)).toContain('1622: The harbour fire');
+    // Made in Time with a calendar of its own: that calendar's era.
+    const own = readCard({ calendar, timeline: { events, definition: { calendar: { name: 'Founders', era: 'FS' } } } });
+    expect(words(own)).toContain('1622 FS: The harbour fire');
+    expect(markdown(own)).toContain('**1622 FS**');
+  });
+
+  it('carries that era through a card’s link', async () => {
+    for (const timeline of [{ events: [{ year: 5, title: 'x' }], definition: { calendar: null } }, { events: [{ year: 5, title: 'x' }], era: 'FS' }]) {
+      const data = readCard({ meta: { nation: 'Arvel' }, calendar: { era: 'LR' }, timeline });
+      const { url } = await cardLink({ data, format: 'preview', layout: 'classic', theme: 'night' });
+      expect((await readLink(url))?.data).toEqual(data);
+    }
   });
 });

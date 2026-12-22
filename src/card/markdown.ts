@@ -8,7 +8,7 @@
 import { markdownTable, markdownText } from '@eurth/style';
 import { facts } from './facts.ts';
 import * as format from './format.ts';
-import { displayName, type CardData } from './model.ts';
+import { displayName, timelineEra, type CardData } from './model.ts';
 
 /** The card as Markdown: the name, the motto, the facts as a table, the seats and the history. */
 export function markdown(data: CardData, link?: string): string {
@@ -35,7 +35,7 @@ export function markdown(data: CardData, link?: string): string {
 
   const timeline = data.timeline;
   if (timeline?.events.length) {
-    const list = timeline.events.map((event) => `- **${markdownText(format.year(event.year, data.era))}**: ${markdownText(event.title)}`);
+    const list = timeline.events.map((event) => `- **${markdownText(format.year(event.year, timelineEra(data)))}**: ${markdownText(event.title)}`);
     parts.push(`## ${markdownText(timeline.title ?? 'History')}\n\n${list.join('\n')}`);
   }
 

@@ -102,7 +102,11 @@ export function pack(state: CardState): Packed {
     ];
   }
   if (data.timeline) {
-    out.t = [data.timeline.title ?? 0, data.timeline.events.map((event) => [event.year, event.title])];
+    const timeline: unknown[] = [data.timeline.title ?? 0, data.timeline.events.map((event) => [event.year, event.title])];
+    // The era of the timeline's own years, or 1 for plain years; left out when it says neither.
+    if (data.timeline.era) timeline.push(data.timeline.era);
+    else if (data.timeline.plain) timeline.push(1);
+    out.t = timeline;
   }
   // Which sections were filled, one bit each, in the order of SECTIONS.
   const filled = SECTIONS.reduce((bits, name, index) => (data.filled.includes(name) ? bits | (1 << index) : bits), 0);
@@ -174,6 +178,8 @@ export function unpack(value: unknown): CardState | null {
       events: Array.isArray(timeline[1])
         ? timeline[1].map((event: unknown) => ({ year: item(event, 0), title: item(event, 1) }))
         : undefined,
+      era: text(timeline[2]),
+      definition: timeline[2] === 1 ? { calendar: null } : undefined,
     },
     bank: { currency: field('cu'), code: field('cc') },
     passport: { colour: field('pc') },

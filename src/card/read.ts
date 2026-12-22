@@ -125,6 +125,18 @@ export function spread<T>(items: readonly T[], count: number): T[] {
   return out;
 }
 
+/**
+ * Offices, not people. Governmint writes the office a nation's head of state holds ("Monarch"),
+ * since it never asks who holds it; Dynasty knows the monarch by name.
+ */
+const OFFICES = new Set(['monarch', 'president', 'supreme leader', 'head of state', 'prime minister', 'federal council', 'head of government']);
+
+/** The head of state: a person where anyone names one, the office otherwise. */
+function headOfState(stated: string | undefined, monarch: string | undefined): string | undefined {
+  if (stated && monarch && OFFICES.has(stated.toLowerCase())) return monarch;
+  return stated ?? monarch;
+}
+
 function readTimeline(section: Section | undefined): Timeline | undefined {
   if (!section) return undefined;
   const events = clean
@@ -138,7 +150,13 @@ function readTimeline(section: Section | undefined): Timeline | undefined {
     .sort((a, b) => a.event.year - b.event.year || a.index - b.index)
     .map(({ event }) => event);
   if (events.length === 0) return undefined;
-  return compact({ title: clean.text(section.title, NAME), events: spread(events, MAX_EVENTS) });
+  // Time keeps the whole timeline in "definition", with the calendar its years are counted in:
+  // none means plain years. An "era" beside the events is taken at its word.
+  const definition = clean.record(section.definition);
+  const own = definition ? clean.record(definition.calendar) : undefined;
+  const era = clean.text(section.era, 20) ?? clean.text(own?.era, 20);
+  const plain = !era && definition !== undefined && own === undefined ? (true as const) : undefined;
+  return compact({ title: clean.text(section.title, NAME), era, plain, events: spread(events, MAX_EVENTS) });
 }
 
 function readCities(section: Section | undefined): { capital?: string; largest?: City } {
@@ -208,7 +226,7 @@ export function readCard(input: unknown): CardData {
     capital,
     population: clean.number(stats?.population, 0, COUNT, { integer: true }),
     government: clean.text(government?.form, NAME),
-    headOfState: clean.text(government?.headOfState, NAME) ?? clean.text(dynasty?.monarch, NAME),
+    headOfState: headOfState(clean.text(government?.headOfState, NAME), clean.text(dynasty?.monarch, NAME)),
     gdpUsd: clean.number(stats?.gdpUsd, 0, 1e16),
     currency: clean.text(bank?.currency, NAME),
     currencyCode: clean.text(bank?.code, 10),

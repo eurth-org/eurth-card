@@ -97,6 +97,10 @@ export interface TimelineEvent {
 
 export interface Timeline {
   title?: string;
+  /** The era its years are counted in, when the timeline says so itself. */
+  era?: string;
+  /** True when its years are plain years (the timeline's own calendar is the everyday one). */
+  plain?: true;
   /** Earliest first; at most MAX_EVENTS, picked evenly from a longer list. */
   events: TimelineEvent[];
 }
@@ -173,4 +177,14 @@ export function complete(data: CardData): boolean {
 /** The name to print: the card's, or a stand-in when the profile has none. */
 export function displayName(data: CardData): string {
   return data.name || data.commonName || 'Unnamed nation';
+}
+
+/**
+ * The era to write after a year of the timeline. A timeline made in Time counts its years in a
+ * calendar of its own, which need not be the nation's: it says so, and is believed. One that
+ * says nothing (written by hand, or by an older tool) is read in the nation's calendar.
+ */
+export function timelineEra(data: CardData): string | undefined {
+  if (data.timeline?.plain) return undefined;
+  return data.timeline?.era ?? data.era;
 }
