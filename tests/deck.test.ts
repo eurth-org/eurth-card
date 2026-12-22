@@ -207,16 +207,20 @@ describe('drawing', () => {
     expect(contrast('#16181d', '#f6f3ea')).toBeGreaterThanOrEqual(7);
   });
 
-  it('numbers style: three directions to choose from, each a whole card on both sides', () => {
+  it('numbers style: a gauge and a rating for each row, and a back of its own', () => {
+    const front = renderDeck(examples[0]!, { style: 'trumps', side: 'front', continent: 'AU' }).svg;
+    // Six rows, each with a gauge of ten discs and one disc for its rating.
+    expect(front.match(/<circle [^>]*r="8" /g)?.length).toBe(60);
+    expect(front.match(/<circle cx="670" [^>]*r="24" /g)?.length).toBe(6);
+    const back = renderDeck(examples[0]!, { style: 'trumps', side: 'back', continent: 'AU' }).svg;
+    expect(back).toContain('>Top facts</text>');
+    expect(back).toContain('BEST CARD TO PLAY');
+    expect(back).toContain('DID YOU KNOW?');
     for (const data of examples) {
-      for (const variant of [1, 2, 3] as const) {
-        for (const side of ['front', 'back'] as const) {
-          const drawn = renderDeck(data, { style: 'trumps', side, continent: 'AU', variant });
-          expect(drawn.svg.startsWith('<svg')).toBe(true);
-          expect(drawn.svg).not.toContain('NaN');
-          expect(drawn.svg).not.toContain('undefined');
-          expect(drawn.pictures.length).toBe(side === 'front' ? (data.flag ? 1 : 0) + (data.arms ? 1 : 0) : 0);
-        }
+      for (const side of ['front', 'back'] as const) {
+        const drawn = renderDeck(data, { style: 'trumps', side }).svg;
+        expect(drawn).not.toContain('NaN');
+        expect(drawn).not.toContain('undefined');
       }
     }
   });

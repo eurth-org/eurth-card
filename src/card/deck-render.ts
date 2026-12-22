@@ -42,8 +42,6 @@ export interface DeckOptions {
   measure?: Measure;
   /** False leaves the flag and arms out, to be laid over the card on a canvas. Default true. */
   pictures?: boolean;
-  /** For the numbers style only: one of three directions still being chosen between. Not in the tool. */
-  variant?: 1 | 2 | 3;
 }
 
 /** Where a flag or the arms goes, for a canvas that draws them separately. */
@@ -791,86 +789,19 @@ function arcaneFront(ctx: Ctx): void {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The numbers style: a bold banner, the picture, and six plain rows to read out.
-
-/** The banner across the top: the name in white on near-black, the badge as the pack's code. */
-function trumpsBanner(ctx: Ctx): void {
-  ctx.parts.push(`<path d="M20 34a14 14 0 0 1 14-14H716a14 14 0 0 1 14 14V124H20z" fill="${FRAME_DARK}"/>`);
-  if (ctx.badge) {
-    ctx.parts.push(rect(36, 34, 92, 76, WHITE, `stroke="${ctx.edge}" stroke-width="5" rx="8"`));
-    text(ctx, ctx.badge, { x: 36, y: 44, width: 92, size: 44, weight: 700, align: 'middle' });
-  }
-  const x = ctx.badge ? 146 : 44;
-  text(ctx, displayName(ctx.data), { x, y: 44, width: 706 - x, size: 44, minSize: 24, weight: 700, fill: WHITE });
-}
-
-function trumpsChrome(ctx: Ctx): void {
-  ctx.parts.push(
-    rect(0, 0, DECK_WIDTH, DECK_HEIGHT, ctx.tint, 'rx="30"'),
-    `<rect x="7" y="7" width="${DECK_WIDTH - 14}" height="${DECK_HEIGHT - 14}" rx="24" fill="none" stroke="${INK}" stroke-opacity="0.35" stroke-width="2"/>`,
-    rect(20, 20, 710, 1010, WHITE, `rx="14" stroke="${ctx.edge}" stroke-width="3"`),
-  );
-  trumpsBanner(ctx);
-}
-
-function trumpsFront(ctx: Ctx): void {
-  const { tint, edge, stripe } = ctx;
-  trumpsChrome(ctx);
-  // Under the banner: where it is and what it is, and how much of its profile is filled.
-  ctx.parts.push(rect(20, 124, 710, 44, ctx.panel));
-  const line = [ctx.continentName, ctx.data.government].filter(Boolean).join(' · ');
-  text(ctx, line || 'A nation of Eurth', { x: 44, y: 132, width: 560, size: 21, minSize: 15, fill: INK_MUTED });
-  text(ctx, collected(ctx.data), { x: 610, y: 132, width: 96, size: 20, fill: INK_MUTED, align: 'end', mono: true });
-
-  pictureWindow(ctx, 44, 186, 662, 294, edge, 4);
-
-  // The six numbers. The strongest of them, by its own fixed band, carries a star.
-  const rows = trumpRows(ctx.data);
-  const best = Math.max(0, ...rows.map((row) => row.rating ?? 0));
-  const top = 498;
-  const rowH = 72;
-  rows.forEach((row, index) => {
-    const y = top + index * rowH;
-    if (index % 2 === 0) ctx.parts.push(rect(44, y, 662, rowH, stripe));
-    ctx.parts.push(
-      rect(44, y + 10, 12, rowH - 20, tint, `rx="3" stroke="${INK}" stroke-width="1.5"`),
-      `<line x1="44" y1="${y + rowH}" x2="706" y2="${y + rowH}" stroke="${edge}" stroke-width="1.5"/>`,
-    );
-    const starred = best > 0 && row.rating === best;
-    if (starred) {
-      const points = Array.from({ length: 10 }, (_, point) => {
-        const radius = point % 2 === 0 ? 13 : 5.4;
-        const angle = (Math.PI / 5) * point - Math.PI / 2;
-        return `${n(82 + radius * Math.cos(angle))},${n(y + rowH / 2 + radius * Math.sin(angle))}`;
-      }).join(' ');
-      ctx.parts.push(`<polygon points="${points}" fill="${INK}"/>`);
-    }
-    text(ctx, row.label, { x: starred ? 104 : 72, y: y + 16, width: starred ? 296 : 328, size: 29 });
-    text(ctx, row.value, { x: 400, y: y + 13, width: 290, size: 35, minSize: 22, weight: 700, align: 'end' });
-  });
-  ctx.parts.push(`<line x1="44" y1="${top}" x2="706" y2="${top}" stroke="${edge}" stroke-width="1.5"/>`);
-  if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 44, y: 942, width: 662, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
-  text(ctx, 'card.eurth.org', { x: 44, y: 990, width: 662, size: 16, fill: INK_MUTED, align: 'end' });
-  goldEdge(ctx, 8, 26);
-}
-
-// ---------------------------------------------------------------------------------------------
-// The back: the same plan for every style, in the style's own frame. Seats, history, then the
-// facts the front has no room for.
+// The back of the foil and the spell styles: the same plan, each in its own frame. Seats,
+// history, then the facts the front has no room for. (The numbers style has a back of its own.)
 
 /** The facts the fronts already carry as power stats. */
 const ON_FRONT: readonly FactId[] = ['population', 'gdp', 'area', 'forces', 'lifeExpectancy', 'gdpPerPerson', 'density', 'gdpGrowth'];
 
 // ---------------------------------------------------------------------------------------------
-// Three directions for the numbers style, to choose from and build on (Stijn, 23 December
-// 2026). Each has its own front and its own back; none is in the tool yet (DeckOptions.variant).
-//   1  Gauges: a dark card, each number with a ten-step gauge; the back in three tiles.
-//   2  Retro: a white card with a sunburst, medallions and rating discs; the back leads with
-//      the nation's best card and "Did you know?".
-//   3  Radar: an overall score, six tiles, and on the back a six-sided chart of its strengths.
+// The numbers style, as Stijn put it together from three trials (23 December 2026): the
+// slanted name band of the "retro" trial, the tinted ground of the "radar" trial, the gauges of
+// the "gauges" trial drawn as rows of discs, each row's rating in a black disc at its end, and
+// the "retro" back ("Top facts") on the same ground.
 
 const ROW_ICONS: readonly IconName[] = ['people', 'land', 'coin', 'growth', 'sword', 'heart'];
-const ROW_SHORT: readonly string[] = ['People', 'Area', 'GDP', 'Per person', 'Forces', 'Life'];
 
 const starPoints = (cx: number, cy: number, outer: number, inner: number, points = 5): string =>
   Array.from({ length: points * 2 }, (_, index) => {
@@ -885,7 +816,7 @@ function medallion(ctx: Ctx, sign: IconName, cx: number, cy: number, r: number):
   icon(ctx, sign, cx - r * 0.6, cy - r * 0.6, r * 1.2, on(ctx.tint));
 }
 
-/** The parties as one bar, each with its share, and their names under it. */
+/** The parties as one bar, each with its share, the middle marked, and their names under it. */
 function seatBar(ctx: Ctx, x: number, y: number, w: number, legendColumns: number): number {
   const seats = ctx.data.seats;
   if (!seats) return 0;
@@ -911,233 +842,8 @@ function seatBar(ctx: Ctx, x: number, y: number, w: number, legendColumns: numbe
   return 50 + Math.ceil(shown.length / legendColumns) * 30;
 }
 
-/** The hemicycle of seats, drawn into a box, with nothing beside it. */
-function hemicycle(ctx: Ctx, x: number, y: number, width: number): number {
-  const seats = ctx.data.seats;
-  if (!seats) return 0;
-  const chart = seatChart(seats);
-  const r = chart.radius * width;
-  const fills = chart.groups.map((group, index) => (group.unassigned ? WHITE : (group.colour ?? mix(INK, WHITE, 0.15 + (0.6 * index) / Math.max(1, chart.groups.length - 1)))));
-  const dots = chart.dots.map((dot) => `<circle cx="${n(x + dot.x * width)}" cy="${n(y + dot.y * width)}" r="${n(r * 0.86)}" fill="${escape(fills[dot.group] ?? INK_MUTED)}"/>`).join('');
-  ctx.parts.push(`<g stroke="${INK}" stroke-width="${n(Math.max(0.6, r * 0.14))}">${dots}</g>`);
-  return width * chart.aspect;
-}
-
-const EMPTY_BACK = 'The back fills from the profile: seats, history and the other facts.';
-const restFacts = (data: CardData) => facts(data).filter((fact) => !ON_FRONT.includes(fact.id));
-const bestRow = (data: CardData) => {
-  const rows = trumpRows(data);
-  const best = Math.max(0, ...rows.map((row) => row.rating ?? 0));
-  return best > 0 ? rows.find((row) => row.rating === best) : undefined;
-};
-
-// --- 1. Gauges -------------------------------------------------------------------------------
-
-function gaugesChrome(ctx: Ctx): void {
-  ctx.parts.push(
-    rect(0, 0, DECK_WIDTH, DECK_HEIGHT, ctx.tint, 'rx="30"'),
-    `<rect x="7" y="7" width="${DECK_WIDTH - 14}" height="${DECK_HEIGHT - 14}" rx="24" fill="none" stroke="${INK}" stroke-opacity="0.35" stroke-width="2"/>`,
-    rect(20, 20, 710, 1010, FRAME_DARK, `rx="14" stroke="${PAPER}" stroke-width="2"`),
-  );
-  if (ctx.badge) {
-    ctx.parts.push(rect(40, 38, 84, 64, WHITE, `stroke="${ctx.edge}" stroke-width="5" rx="8"`));
-    text(ctx, ctx.badge, { x: 40, y: 46, width: 84, size: 38, weight: 700, align: 'middle' });
-  }
-  const x = ctx.badge ? 142 : 44;
-  text(ctx, displayName(ctx.data), { x, y: 44, width: 706 - x, size: 42, minSize: 24, weight: 700, fill: WHITE });
-  text(ctx, 'card.eurth.org', { x: 44, y: 996, width: 662, size: 16, fill: WHITE, align: 'end' });
-}
-
-function gaugesFront(ctx: Ctx): void {
-  gaugesChrome(ctx);
-  pictureWindow(ctx, 44, 118, 662, 270, PAPER, 3);
-  const line = [ctx.continentName, ctx.data.government].filter(Boolean).join(' · ');
-  text(ctx, line || 'A nation of Eurth', { x: 44, y: 398, width: 560, size: 20, minSize: 15, fill: WHITE });
-  text(ctx, collected(ctx.data), { x: 610, y: 398, width: 96, size: 19, fill: WHITE, align: 'end', mono: true });
-  const rows = trumpRows(ctx.data);
-  const best = Math.max(0, ...rows.map((row) => row.rating ?? 0));
-  rows.forEach((row, index) => {
-    const y = 436 + index * 91;
-    ctx.parts.push(rect(44, y, 662, 82, ctx.panel, `rx="12" stroke="${ctx.edge}" stroke-width="2.5"`));
-    medallion(ctx, ROW_ICONS[index] ?? 'spark', 88, y + 41, 27);
-    text(ctx, row.label, { x: 130, y: y + 8, width: 250, size: 23, fill: INK_MUTED });
-    if (best > 0 && row.rating === best) ctx.parts.push(`<polygon points="${starPoints(410, y + 23, 13, 5.4)}" fill="${INK}"/>`);
-    text(ctx, row.value, { x: 430, y: y + 5, width: 262, size: 33, minSize: 21, weight: 700, align: 'end' });
-    // The gauge: ten steps, as many filled as the number rates on its fixed band.
-    for (let step = 0; step < 10; step++) {
-      const filled = step < (row.rating ?? 0);
-      ctx.parts.push(rect(130 + step * 56.6, y + 52, 50, 16, filled ? ctx.edge : WHITE, `rx="4" stroke="${INK}" stroke-width="1.5"`));
-    }
-  });
-  if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 44, y: 992, width: 480, size: 18, minSize: 14, italic: true, fill: WHITE });
-  goldEdge(ctx, 8, 26);
-}
-
-function gaugesBack(ctx: Ctx): void {
-  gaugesChrome(ctx);
-  const { data, edge, panel } = ctx;
-  const tile = (y: number, h: number, sign: IconName, label: string): void => {
-    ctx.parts.push(rect(44, y, 662, h, panel, `rx="14" stroke="${edge}" stroke-width="2.5"`), `<path d="M44 ${y + 46}H706" stroke="${edge}" stroke-width="2"/>`);
-    medallion(ctx, sign, 76, y + 23, 17);
-    text(ctx, label.toUpperCase(), { x: 104, y: y + 11, width: 580, size: 20, weight: 700, fill: INK_MUTED, tracking: 0.06 });
-  };
-  // Seats: the hemicycle large, its parties beside it.
-  let y = 118;
-  if (data.seats) {
-    const chart = seatChart(data.seats);
-    tile(y, 300, 'assembly', data.seats.chamber ?? 'Seats');
-    const width = Math.min(360, 200 / chart.aspect);
-    hemicycle(ctx, 66, y + 62, width);
-    let ly = y + 60;
-    for (const [index, group] of chart.groups.slice(0, 6).entries()) {
-      const fill = group.unassigned ? WHITE : (group.colour ?? mix(INK, WHITE, 0.15 + (0.6 * index) / Math.max(1, chart.groups.length - 1)));
-      ctx.parts.push(`<rect x="${n(86 + width)}" y="${n(ly + 5)}" width="20" height="20" rx="3" fill="${escape(fill)}" stroke="${INK}" stroke-width="1"/>`);
-      text(ctx, `${group.name} ${group.seats}`, { x: 114 + width, y: ly, width: 574 - width, size: 20, minSize: 14 });
-      ly += 32;
-    }
-    text(ctx, seatCaption(data.seats, chart), { x: 66, y: y + 264, width: 620, size: 18, fill: INK_MUTED });
-    y += 314;
-  }
-  // History: a line from left to right, a year on each stop.
-  const events = data.timeline?.events.slice(0, 4) ?? [];
-  if (events.length) {
-    tile(y, 256, 'history', data.timeline?.title ?? 'History');
-    const column = 622 / events.length;
-    ctx.parts.push(`<path d="M66 ${y + 86}H686" stroke="${INK}" stroke-width="3"/>`);
-    events.forEach((event, index) => {
-      const x = 66 + index * column;
-      ctx.parts.push(rect(x, y + 68, 92, 36, FRAME_DARK, 'rx="18"'));
-      text(ctx, String(event.year), { x, y: y + 73, width: 92, size: 21, weight: 700, fill: WHITE, align: 'middle', mono: true });
-      text(ctx, event.title, { x, y: y + 116, width: column - 14, size: 19, maxLines: 5, lineHeight: 1.22 });
-    });
-    y += 270;
-  }
-  // Facts: two to a row.
-  const rest = restFacts(data).slice(0, 6);
-  if (rest.length && y < 800) {
-    const rowsOf = Math.min(Math.ceil(rest.length / 2), Math.floor((964 - y - 56) / 62));
-    tile(y, 56 + rowsOf * 62 + 6, 'facts', 'Facts');
-    rest.slice(0, rowsOf * 2).forEach((fact, index) => {
-      const x = 66 + (index % 2) * 316;
-      const fy = y + 58 + Math.floor(index / 2) * 62;
-      text(ctx, fact.label, { x, y: fy, width: 300, size: 17, fill: INK_MUTED });
-      text(ctx, fact.value, { x, y: fy + 22, width: 300, size: 22, minSize: 15, weight: 700 });
-    });
-  }
-  if (!data.seats && !events.length && !rest.length) {
-    ctx.parts.push(rect(44, 118, 662, 150, panel, `rx="14" stroke="${edge}" stroke-width="2.5"`));
-    text(ctx, EMPTY_BACK, { x: 70, y: 150, width: 610, size: 24, maxLines: 3, fill: INK_MUTED });
-  }
-  goldEdge(ctx, 8, 26);
-}
-
-// --- 2. Retro --------------------------------------------------------------------------------
-
-function retroChrome(ctx: Ctx, title: string): void {
-  ctx.parts.push(
-    rect(0, 0, DECK_WIDTH, DECK_HEIGHT, WHITE, `rx="30" stroke="${INK}" stroke-width="3"`),
-    rect(14, 14, 722, 1022, ctx.tint, `rx="20" stroke="${INK}" stroke-width="2.5"`),
-    rect(30, 30, 690, 990, WHITE, `rx="10" stroke="${INK}" stroke-width="2.5"`),
-    // A slanted band for the name, as on a pack from the toy shop.
-    `<path d="M30 40a10 10 0 0 1 10-10H720V112L30 140z" fill="${FRAME_DARK}"/>`,
-    `<path d="M30 140L720 112v14L30 154z" fill="${ctx.tint}" stroke="${INK}" stroke-width="2"/>`,
-  );
-  if (ctx.badge) {
-    ctx.parts.push(`<circle cx="672" cy="70" r="30" fill="${WHITE}" stroke="${ctx.edge}" stroke-width="5"/>`);
-    text(ctx, ctx.badge, { x: 642, y: 54, width: 60, size: 26, weight: 700, align: 'middle' });
-  }
-  text(ctx, title, { x: 50, y: 44, width: ctx.badge ? 576 : 650, size: 44, minSize: 24, weight: 700, fill: WHITE });
-  text(ctx, 'card.eurth.org', { x: 50, y: 990, width: 650, size: 16, fill: INK_MUTED, align: 'end' });
-}
-
-function retroFront(ctx: Ctx): void {
-  retroChrome(ctx, displayName(ctx.data));
-  // A sunburst behind the picture, in two pale tones of the continent's colour.
-  const rays: string[] = [];
-  for (let index = 0; index < 24; index += 2) {
-    const a = (index * Math.PI) / 12;
-    const b = ((index + 1) * Math.PI) / 12;
-    rays.push(`<polygon points="375,300 ${n(375 + 700 * Math.cos(a))},${n(300 + 700 * Math.sin(a))} ${n(375 + 700 * Math.cos(b))},${n(300 + 700 * Math.sin(b))}"/>`);
-  }
-  ctx.defs.push('<clipPath id="burst"><rect x="46" y="166" width="658" height="276" rx="8"/></clipPath>');
-  ctx.parts.push(rect(46, 166, 658, 276, ctx.stripe, `rx="8" stroke="${INK}" stroke-width="2.5"`), `<g clip-path="url(#burst)" fill="${ctx.panel}">${rays.join('')}</g>`);
-  pictureWindow(ctx, 96, 186, 558, 236, INK, 3);
-  const line = [ctx.continentName, ctx.data.government].filter(Boolean).join(' · ');
-  text(ctx, line || 'A nation of Eurth', { x: 50, y: 450, width: 560, size: 20, minSize: 15, fill: INK_MUTED });
-  text(ctx, `No. ${collected(ctx.data)}`, { x: 560, y: 450, width: 140, size: 19, fill: INK_MUTED, align: 'end', mono: true });
-
-  const rows = trumpRows(ctx.data);
-  const best = Math.max(0, ...rows.map((row) => row.rating ?? 0));
-  rows.forEach((row, index) => {
-    const y = 486 + index * 76;
-    ctx.parts.push(`<path d="M84 ${y}H694a10 10 0 0 1 10 10v44a10 10 0 0 1-10 10H84z" fill="${index % 2 === 0 ? ctx.panel : WHITE}" stroke="${INK}" stroke-width="2"/>`);
-    medallion(ctx, ROW_ICONS[index] ?? 'spark', 78, y + 32, 34);
-    text(ctx, row.label.toUpperCase(), { x: 126, y: y + 19, width: 260, size: 21, weight: 700, tracking: 0.05 });
-    text(ctx, row.value, { x: 372, y: y + 10, width: 250, size: 33, minSize: 20, weight: 700, align: 'end' });
-    // The rating in a disc: how the number stands on its fixed band, out of ten.
-    const top = best > 0 && row.rating === best;
-    ctx.parts.push(`<circle cx="664" cy="${y + 32}" r="23" fill="${top ? ctx.gold : FRAME_DARK}" stroke="${INK}" stroke-width="2"/>`);
-    text(ctx, row.rating === undefined ? '—' : String(row.rating), { x: 641, y: y + 15, width: 46, size: 25, weight: 700, fill: top ? INK : WHITE, align: 'middle' });
-  });
-  if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 50, y: 952, width: 650, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
-  goldEdge(ctx, 8, 26);
-}
-
-function retroBack(ctx: Ctx): void {
-  const { data, edge, panel } = ctx;
-  retroChrome(ctx, 'Top facts');
-  text(ctx, displayName(data), { x: 50, y: 166, width: 650, size: 30, minSize: 20, weight: 700 });
-  let y = 214;
-  // The best card in its hand, in a starburst.
-  const best = bestRow(data);
-  if (best) {
-    ctx.parts.push(rect(46, y, 658, 128, panel, `rx="12" stroke="${INK}" stroke-width="2.5"`), `<polygon points="${starPoints(120, y + 64, 60, 44, 12)}" fill="${ctx.gold}" stroke="${INK}" stroke-width="2.5"/>`);
-    text(ctx, String(best.rating), { x: 80, y: y + 34, width: 80, size: 46, weight: 700, align: 'middle' });
-    text(ctx, 'BEST CARD TO PLAY', { x: 200, y: y + 16, width: 480, size: 18, weight: 700, fill: INK_MUTED, tracking: 0.08 });
-    text(ctx, best.label, { x: 200, y: y + 40, width: 480, size: 34, weight: 700 });
-    text(ctx, best.value, { x: 200, y: y + 82, width: 480, size: 26, fill: INK_MUTED });
-    y += 144;
-  }
-  // "Did you know?": the facts as short lines.
-  const rest = restFacts(data).slice(0, 4);
-  if (rest.length) {
-    const h = 58 + rest.length * 36;
-    ctx.parts.push(rect(46, y, 658, h, WHITE, `rx="12" stroke="${INK}" stroke-width="2.5"`), `<path d="M46 ${y + 12}a12 12 0 0 1 12-12H330l-22 44H46z" fill="${FRAME_DARK}"/>`);
-    text(ctx, 'DID YOU KNOW?', { x: 64, y: y + 9, width: 240, size: 22, weight: 700, fill: WHITE, tracking: 0.05 });
-    rest.forEach((fact, index) => {
-      const fy = y + 56 + index * 36;
-      ctx.parts.push(`<polygon points="${starPoints(72, fy + 14, 9, 4)}" fill="${edge}"/>`);
-      text(ctx, `${fact.label}: `, { x: 92, y: fy, width: 190, size: 21, fill: INK_MUTED });
-      text(ctx, fact.value, { x: 280, y: fy, width: 406, size: 21, weight: 700 });
-    });
-    y += h + 16;
-  }
-  // The years, down a line, each on a flag.
-  const events = data.timeline?.events ?? [];
-  const room = data.seats ? 800 : 960;
-  if (events.length && y < room - 80) {
-    ctx.parts.push(`<path d="M96 ${y + 6}V${Math.min(room, y + events.length * 44)}" stroke="${INK}" stroke-width="3"/>`);
-    for (const event of events) {
-      if (y > room - 40) break;
-      ctx.parts.push(`<path d="M50 ${y}h92l14 16-14 16H50z" fill="${ctx.tint}" stroke="${INK}" stroke-width="2"/>`);
-      text(ctx, String(event.year), { x: 50, y: y + 4, width: 92, size: 20, weight: 700, fill: on(ctx.tint), align: 'middle', mono: true });
-      text(ctx, event.title, { x: 172, y: y + 3, width: 528, size: 21 });
-      y += 44;
-    }
-    y += 10;
-  }
-  if (data.seats) {
-    const from = Math.max(y, 812);
-    text(ctx, (data.seats.chamber ?? 'Seats').toUpperCase(), { x: 50, y: from, width: 650, size: 18, weight: 700, fill: INK_MUTED, tracking: 0.08 });
-    seatBar(ctx, 50, from + 30, 650, 3);
-  }
-  if (!best && !rest.length && !events.length && !data.seats) text(ctx, EMPTY_BACK, { x: 50, y: 230, width: 640, size: 24, maxLines: 3, fill: INK_MUTED });
-  goldEdge(ctx, 8, 26);
-}
-
-// --- 3. Radar --------------------------------------------------------------------------------
-
-function radarChrome(ctx: Ctx): void {
+/** The tinted ground and, across its head, a slanted band with a name and the continent's badge. */
+function trumpsChrome(ctx: Ctx, title: string): void {
   gradient(ctx, 'sky', [
     [0, mix(ctx.tint, WHITE, 0.25)],
     [1, mix(ctx.tint, INK, 0.35)],
@@ -1145,117 +851,106 @@ function radarChrome(ctx: Ctx): void {
   ctx.parts.push(
     rect(0, 0, DECK_WIDTH, DECK_HEIGHT, 'url(#sky)', `rx="30" stroke="${INK}" stroke-width="3"`),
     rect(22, 22, 706, 1006, ctx.panel, `rx="16" stroke="${INK}" stroke-width="2.5"`),
+    // The band slants, as on a pack from the toy shop, with a stripe of the continent under it.
+    `<path d="M22 38a16 16 0 0 1 16-16H712a16 16 0 0 1 16 16V110L22 138z" fill="${FRAME_DARK}"/>`,
+    `<path d="M23.5 138L726.5 110v14L23.5 152z" fill="${ctx.tint}" stroke="${INK}" stroke-width="2"/>`,
     `<rect x="28" y="28" width="694" height="994" rx="11" fill="none" stroke="${WHITE}" stroke-opacity="0.8" stroke-width="2"/>`,
   );
-  text(ctx, 'card.eurth.org', { x: 44, y: 992, width: 662, size: 16, fill: INK_MUTED, align: 'end' });
+  if (ctx.badge) {
+    ctx.parts.push(`<circle cx="672" cy="68" r="30" fill="${WHITE}" stroke="${ctx.edge}" stroke-width="5"/>`);
+    text(ctx, ctx.badge, { x: 642, y: 52, width: 60, size: 26, weight: 700, align: 'middle' });
+  }
+  text(ctx, title, { x: 48, y: 42, width: ctx.badge ? 578 : 654, size: 44, minSize: 24, weight: 700, fill: WHITE });
+  text(ctx, 'card.eurth.org', { x: 48, y: 992, width: 654, size: 16, fill: INK_MUTED, align: 'end' });
 }
 
-/** The overall score: every rating the card has, averaged, out of a hundred. */
-function overall(data: CardData): number | undefined {
-  const known = trumpRows(data).map((row) => row.rating).filter((rating): rating is number => rating !== undefined);
-  return known.length ? Math.round((known.reduce((a, b) => a + b, 0) / known.length) * 10) : undefined;
-}
-
-/** The score in a shield. */
-function scoreShield(ctx: Ctx, cx: number, top: number, score: number | undefined): void {
-  ctx.parts.push(
-    `<path d="M${cx - 52} ${top}H${cx + 52}V${top + 62}c0 30-22 48-52 60-30-12-52-30-52-60z" fill="${FRAME_DARK}" stroke="${ctx.gold}" stroke-width="4"/>`,
-  );
-  text(ctx, score === undefined ? '—' : String(score), { x: cx - 50, y: top + 8, width: 100, size: 56, weight: 700, fill: WHITE, align: 'middle' });
-  text(ctx, 'OVERALL', { x: cx - 50, y: top + 72, width: 100, size: 15, weight: 700, fill: WHITE, align: 'middle', tracking: 0.08 });
-}
-
-function radarFront(ctx: Ctx): void {
-  radarChrome(ctx);
-  scoreShield(ctx, 104, 44, overall(ctx.data));
-  if (ctx.badge) badge(ctx, 676, 76, 28);
-  text(ctx, displayName(ctx.data), { x: 176, y: 48, width: ctx.badge ? 460 : 520, size: 40, minSize: 22, weight: 700 });
+function trumpsFront(ctx: Ctx): void {
+  trumpsChrome(ctx, displayName(ctx.data));
+  pictureWindow(ctx, 44, 166, 662, 266, INK, 3);
   const line = [ctx.continentName, ctx.data.government].filter(Boolean).join(' · ');
-  text(ctx, line || 'A nation of Eurth', { x: 176, y: 100, width: 520, size: 20, minSize: 14, fill: INK_MUTED, maxLines: 2 });
-  pictureWindow(ctx, 44, 178, 662, 300, INK, 3);
-  // Six tiles, three to a row.
+  text(ctx, line || 'A nation of Eurth', { x: 48, y: 440, width: 540, size: 20, minSize: 15, fill: INK_MUTED });
+  text(ctx, `No. ${collected(ctx.data)}`, { x: 560, y: 440, width: 142, size: 19, fill: INK_MUTED, align: 'end', mono: true });
+
+  // The six numbers, always in the same order. Each row: its sign, its name and the real
+  // number, a gauge of ten discs, and the rating itself in a disc at the end (gold for the best).
   const rows = trumpRows(ctx.data);
   const best = Math.max(0, ...rows.map((row) => row.rating ?? 0));
   rows.forEach((row, index) => {
-    const x = 44 + (index % 3) * 224;
-    const y = 498 + Math.floor(index / 3) * 216;
+    const y = 476 + index * 78;
     const top = best > 0 && row.rating === best;
-    ctx.parts.push(rect(x, y, 214, 204, WHITE, `rx="14" stroke="${top ? ctx.gold : ctx.edge}" stroke-width="${top ? 5 : 2.5}"`));
-    medallion(ctx, ROW_ICONS[index] ?? 'spark', x + 44, y + 44, 28);
-    text(ctx, row.rating === undefined ? '—' : String(row.rating), { x: x + 110, y: y + 16, width: 90, size: 52, weight: 700, align: 'end' });
-    text(ctx, row.label.toUpperCase(), { x: x + 14, y: y + 94, width: 186, size: 17, weight: 700, fill: INK_MUTED, tracking: 0.05 });
-    text(ctx, row.value, { x: x + 14, y: y + 122, width: 186, size: 28, minSize: 17, weight: 700 });
+    ctx.parts.push(rect(44, y, 662, 70, WHITE, `rx="14" stroke="${top ? ctx.gold : ctx.edge}" stroke-width="${top ? 4.5 : 2.5}"`));
+    medallion(ctx, ROW_ICONS[index] ?? 'spark', 86, y + 35, 25);
+    text(ctx, row.label.toUpperCase(), { x: 126, y: y + 9, width: 250, size: 18, weight: 700, fill: INK_MUTED, tracking: 0.05 });
+    text(ctx, row.value, { x: 376, y: y + 14, width: 250, size: 32, minSize: 20, weight: 700, align: 'end' });
     for (let step = 0; step < 10; step++) {
-      ctx.parts.push(rect(x + 14 + step * 18.8, y + 174, 15, 12, step < (row.rating ?? 0) ? ctx.edge : WHITE, `rx="3" stroke="${INK}" stroke-width="1.2"`));
+      ctx.parts.push(`<circle cx="${n(135 + step * 23)}" cy="${y + 50}" r="8" fill="${step < (row.rating ?? 0) ? ctx.edge : WHITE}" stroke="${INK}" stroke-width="1.5"/>`);
     }
+    ctx.parts.push(`<circle cx="670" cy="${y + 35}" r="24" fill="${top ? ctx.gold : FRAME_DARK}" stroke="${INK}" stroke-width="2"/>`);
+    text(ctx, row.rating === undefined ? '—' : String(row.rating), { x: 646, y: y + 17, width: 48, size: 26, weight: 700, fill: top ? INK : WHITE, align: 'middle' });
   });
-  if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 44, y: 944, width: 662, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
-  text(ctx, collected(ctx.data), { x: 44, y: 992, width: 120, size: 16, fill: INK_MUTED, mono: true });
+  if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 48, y: 950, width: 654, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
   goldEdge(ctx, 8, 26);
 }
 
-function radarBack(ctx: Ctx): void {
+const restFacts = (data: CardData) => facts(data).filter((fact) => !ON_FRONT.includes(fact.id));
+
+/** "Top facts": the best card to play, "Did you know?", the years on flags, the seats as a bar. */
+function trumpsBack(ctx: Ctx): void {
   const { data, edge } = ctx;
-  radarChrome(ctx);
-  if (ctx.badge) badge(ctx, 676, 70, 26);
-  text(ctx, displayName(data), { x: 48, y: 44, width: ctx.badge ? 580 : 650, size: 36, minSize: 22, weight: 700 });
-  // The six strengths on a six-sided chart: the further out, the stronger.
+  trumpsChrome(ctx, 'Top facts');
+  text(ctx, displayName(data), { x: 48, y: 164, width: 654, size: 30, minSize: 20, weight: 700 });
+  let y = 212;
+  // The best card in its hand, in a starburst.
   const rows = trumpRows(data);
-  const cx = 440;
-  const cy = 338;
-  const reach = 164;
-  const at = (index: number, share: number): [number, number] => {
-    const angle = (Math.PI / 3) * index - Math.PI / 2;
-    return [cx + reach * share * Math.cos(angle), cy + reach * share * Math.sin(angle)];
-  };
-  const ring = (share: number): string => rows.map((_, index) => at(index, share).map(n).join(',')).join(' ');
-  ctx.parts.push(rect(44, 104, 662, 446, WHITE, `rx="14" stroke="${edge}" stroke-width="2.5"`));
-  for (const share of [1, 0.75, 0.5, 0.25]) ctx.parts.push(`<polygon points="${ring(share)}" fill="${share === 1 ? ctx.stripe : 'none'}" stroke="${INK_MUTED}" stroke-width="${share === 1 ? 2 : 1}"/>`);
-  rows.forEach((_, index) => {
-    const [x, y] = at(index, 1);
-    ctx.parts.push(`<path d="M${cx} ${cy}L${n(x)} ${n(y)}" stroke="${INK_MUTED}" stroke-width="1"/>`);
-  });
-  const shape = rows.map((row, index) => at(index, (row.rating ?? 0) / 10).map(n).join(',')).join(' ');
-  ctx.parts.push(`<polygon points="${shape}" fill="${ctx.tint}" fill-opacity="0.55" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`);
-  rows.forEach((row, index) => {
-    const [px, py] = at(index, (row.rating ?? 0) / 10);
-    ctx.parts.push(`<circle cx="${n(px)}" cy="${n(py)}" r="6" fill="${WHITE}" stroke="${INK}" stroke-width="2.5"/>`);
-    const [lx, ly] = at(index, 1.2);
-    const side = index === 0 || index === 3 ? 'middle' : index < 3 ? 'start' : 'end';
-    const x = side === 'middle' ? lx - 110 : side === 'start' ? lx - 6 : lx - 214;
-    const y = index === 0 ? ly - 18 : index === 3 ? ly - 14 : ly - 22;
-    text(ctx, `${ROW_SHORT[index]} ${row.rating ?? '—'}`, { x, y, width: 220, size: 20, weight: 700, align: side });
-  });
-  scoreShield(ctx, 116, 268, overall(data));
-
-  let y = 568;
-  const half = (x: number, sign: IconName, label: string): void => {
-    medallion(ctx, sign, x + 16, y + 16, 16);
-    text(ctx, label.toUpperCase(), { x: x + 42, y: y + 4, width: 270, size: 18, weight: 700, fill: INK_MUTED, tracking: 0.06 });
-  };
-  if (data.seats) {
-    half(48, 'assembly', data.seats.chamber ?? 'Seats');
-    y += 44;
-    y += seatBar(ctx, 48, y, 654, 3) + 10;
+  const top = Math.max(0, ...rows.map((row) => row.rating ?? 0));
+  const best = top > 0 ? rows.find((row) => row.rating === top) : undefined;
+  if (best) {
+    ctx.parts.push(rect(44, y, 662, 128, WHITE, `rx="14" stroke="${edge}" stroke-width="2.5"`), `<polygon points="${starPoints(118, y + 64, 60, 44, 12)}" fill="${ctx.gold}" stroke="${INK}" stroke-width="2.5"/>`);
+    text(ctx, String(best.rating), { x: 78, y: y + 34, width: 80, size: 46, weight: 700, align: 'middle' });
+    text(ctx, 'BEST CARD TO PLAY', { x: 198, y: y + 16, width: 480, size: 18, weight: 700, fill: INK_MUTED, tracking: 0.08 });
+    text(ctx, best.label, { x: 198, y: y + 40, width: 480, size: 34, weight: 700 });
+    text(ctx, best.value, { x: 198, y: y + 82, width: 480, size: 26, fill: INK_MUTED });
+    y += 144;
   }
+  // "Did you know?": the facts the front has no room for, as short lines.
+  const rest = restFacts(data).slice(0, 4);
+  if (rest.length) {
+    const h = 58 + rest.length * 36;
+    ctx.parts.push(rect(44, y, 662, h, WHITE, `rx="14" stroke="${edge}" stroke-width="2.5"`), `<path d="M44 ${y + 14}a14 14 0 0 1 14-14H330l-22 44H44z" fill="${FRAME_DARK}"/>`);
+    text(ctx, 'DID YOU KNOW?', { x: 62, y: y + 9, width: 240, size: 22, weight: 700, fill: WHITE, tracking: 0.05 });
+    rest.forEach((fact, index) => {
+      const fy = y + 56 + index * 36;
+      ctx.parts.push(`<polygon points="${starPoints(70, fy + 14, 9, 4)}" fill="${edge}"/>`);
+      text(ctx, `${fact.label}:`, { x: 90, y: fy, width: 186, size: 21, fill: INK_MUTED });
+      text(ctx, fact.value, { x: 280, y: fy, width: 410, size: 21, minSize: 15, weight: 700 });
+    });
+    y += h + 16;
+  }
+  // The years, down a line, each on a flag.
   const events = data.timeline?.events ?? [];
-  if (events.length && y < 900) {
-    half(48, 'history', data.timeline?.title ?? 'History');
-    y += 42;
-    for (const event of events) {
-      if (y > 950) break;
-      text(ctx, String(event.year), { x: 48, y, width: 80, size: 20, weight: 700, mono: true });
-      text(ctx, event.title, { x: 132, y, width: 570, size: 20 });
-      y += 30;
+  const room = data.seats ? 800 : 960;
+  if (events.length && y < room - 80) {
+    const last = Math.min(events.length, Math.floor((room - y) / 44));
+    ctx.parts.push(`<path d="M94 ${y + 6}V${y + last * 44 - 12}" stroke="${INK}" stroke-width="3"/>`);
+    for (const event of events.slice(0, last)) {
+      // The year is white on near-black, whatever the continent: its colour is only the flag's hoist.
+      ctx.parts.push(`<path d="M48 ${y}h92l14 16-14 16H48z" fill="${FRAME_DARK}"/>`, `<path d="M48 ${y}h12v32H48z" fill="${ctx.tint}" stroke="${INK}" stroke-width="1.5"/>`);
+      text(ctx, String(event.year), { x: 62, y: y + 4, width: 78, size: 20, weight: 700, fill: WHITE, align: 'middle', mono: true });
+      text(ctx, event.title, { x: 170, y: y + 3, width: 532, size: 21, minSize: 16 });
+      y += 44;
     }
+    y += 10;
+  }
+  if (data.seats) {
+    const from = Math.max(y, 812);
+    icon(ctx, 'assembly', 48, from, 20, INK_MUTED);
+    text(ctx, (data.seats.chamber ?? 'Seats').toUpperCase(), { x: 76, y: from, width: 626, size: 18, weight: 700, fill: INK_MUTED, tracking: 0.08 });
+    seatBar(ctx, 48, from + 32, 654, 3);
+  }
+  if (!best && !rest.length && !events.length && !data.seats) {
+    text(ctx, 'The back fills from the profile: seats, history and the other facts.', { x: 48, y: 230, width: 640, size: 24, maxLines: 3, fill: INK_MUTED });
   }
   goldEdge(ctx, 8, 26);
-}
-
-/** One of the three directions, by number. */
-function trumpsVariant(ctx: Ctx, variant: 1 | 2 | 3, side: 'front' | 'back'): void {
-  const draw = { 1: [gaugesFront, gaugesBack], 2: [retroFront, retroBack], 3: [radarFront, radarBack] } as const;
-  draw[variant][side === 'front' ? 0 : 1](ctx);
 }
 
 function back(ctx: Ctx, style: StyleId): void {
@@ -1281,10 +976,8 @@ function back(ctx: Ctx, style: StyleId): void {
     y = 126;
     bottom = 958;
   } else {
-    trumpsChrome(ctx);
-    text(ctx, 'card.eurth.org', { x: 44, y: 990, width: 662, size: 16, fill: INK_MUTED, align: 'end' });
-    y = 148;
-    bottom = 964;
+    trumpsBack(ctx);
+    return;
   }
 
   const heading = (label: string, sign: IconName): void => {
@@ -1366,8 +1059,7 @@ export function renderDeck(data: CardData, options: DeckOptions): DeckCard {
     placed: [],
   };
   const label = `${name}, ${options.side} of a ${options.style} card${continent ? `, ${continent.name}` : ''}`;
-  if (options.style === 'trumps' && options.variant) trumpsVariant(ctx, options.variant, options.side);
-  else if (options.side === 'back') back(ctx, options.style);
+  if (options.side === 'back') back(ctx, options.style);
   else if (options.style === 'holo') holoFront(ctx);
   else if (options.style === 'arcane') arcaneFront(ctx);
   else trumpsFront(ctx);
