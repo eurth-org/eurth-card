@@ -9,7 +9,7 @@ Beside the fact card, the same card data dealt as a game card in one of three st
 | Id | Working title | The feel |
 | --- | --- | --- |
 | `holo` | Pokémon | A shiny monster card: life points, an ability, two moves, a holo shine when tilted. |
-| `arcane` | Magic | A fantasy spell card: a cost in pips, a type line, keywords, the motto as italic flavour text, power and toughness. |
+| `arcane` | Magic | A fantasy spell card: a cost in pips, a class line, keywords, one witty skill, the motto as italic flavour text, power and toughness; a frame for each continent. |
 | `trumps` | Top Trumps | Six real numbers to read out; the bigger number wins the hand. |
 
 The working titles are Stijn's. Each style needs a name of Eurth's own before it goes live (the game names are their makers' trademarks). They live in one place: `STYLES` in `src/card/deck.ts`.
@@ -34,7 +34,7 @@ Every number is judged on its own card, against **fixed bands**, never against o
 - Ratings run 1 to 10 between fixed ends, on a log scale for sizes (a nation of 100,000 still gets a 1): population 100,000 to 1 billion; GDP $1 billion to $20 trillion; GDP per person $1,000 to $100,000; area 1,000 to 10 million km²; armed forces 1,000 to 2 million; life expectancy 50 to 86 years (straight scale).
 - Keywords from fixed thresholds, in this order: Wealthy (GDP per person $50,000 or more), Militarist (1% or more under arms), Dynasty (a ruling house and an heir), Populous (100 million or more), Vast lands (2 million km² or more), Crowded (500 or more per km²), Booming (5% growth or more), Long-lived (80 years or more), Wide open (fewer than 10 per km²), Small but proud (under 1 million people).
 - `holo`: life points = twice the life expectancy, in tens. Ability = the first keyword. Moves: "Call to arms" (armed forces rating x 10) and "Market force" (GDP rating x 10); "Strength in numbers" (population) when one is missing. Along the foot: area, GDP per person, density.
-- `arcane`: cost = 1 to 5 pips from the population rating. Power = armed forces and GDP; toughness = population and area, each shown by name and out of ten. Keywords: the first two, each with its reason. Flavour text: the motto. The arrangement is Card's own: the badge in the title bar, the pips at the head of the line under the picture, power and toughness as two labelled cells.
+- `arcane`: cost = 1 to 5 pips from the population rating. Power = armed forces and GDP; toughness = population and area, each with its sign, by name and out of ten. The line under the picture gives the nation's classes (`classesOf`: up to two, from fixed rules, "Bard" when nothing tells; "Legendary Nation" for a complete profile). The text box has up to three keywords with their signs, then one skill (`skillOf`), then the motto. The skill is a joke with a rule behind it (`standing`): a nation near the top of its bands gets a handicap, a poor or weak one gets something quietly unbeatable, and the rest get the skill of their first keyword. The same name always gets the same skill. Each continent has a frame of its own (the shape of the bars, the picture's window and the text box); Argis has a silver border and Aurelia a white one, the others near-black. The arrangement is Card's own.
 - `trumps`: always the same six rows, as real numbers: population, area, GDP, GDP per person, armed forces, life expectancy. A dash where the profile has none.
 
 ## Where it stands
@@ -51,3 +51,10 @@ Every number is judged on its own card, against **fixed bands**, never against o
 - **The tilt** is Simon Goellner's [hover-tilt](https://hover-tilt.simey.me) (`hover-tilt` on npm, 1.0.0), bundled unchanged. It gives the tilt, the spring, the lift and the shadow, and hands down where the pointer is; Card's own CSS draws the light from that. Its licence: npm and its README say MPL-2.0, GitHub lists the repository as MIT, and the package ships no licence file. Either may be bundled in an Apache-2.0 site as long as it is unchanged and credited; ask its author which it is before the styles ship.
 - **The shine** is inspired by his [pokemon-cards-css](https://github.com/simeydotme/pokemon-cards-css) (demo: poke-holo.simey.me), the showcase Stijn remembered. That code is GPL-3.0 and Card is Apache-2.0, so Card's foil, glitter and glare are written from scratch: no code is copied.
 - Credit both in "With thanks" when the styles ship, linking to the projects' own sites: no page links to GitHub before 25 December 2026.
+
+## The wrappers, the gate and the foil's light (23 December 2026)
+
+- **Wrapped.** A game card arrives in a wrapper, once per card dealt and per style: a foil pack, a booster, a box with a lid. It is a button; a press opens it. With reduced motion there is no wrapper. The Eurth yurt on it is `@eurth/style/assets/eurth-yurt.svg`, shown as a picture, unchanged. The wrapper is part of the tool, not of the card: no download carries it.
+- **Locked.** The three styles wait behind one question, asked in a dialog. It is a wink for people who know Eurth, not a lock: the answer is in the page. Nothing is stored, so it is asked on every visit; a link to a game card opens them.
+- **The foil's light** is three layers, each cut to its part of the card by a mask (`src/tool/holo.ts`): the panel behind the flag and arms, with the flag's rectangle and the arms' own shape taken out; the field, where the nation's arms repeat as a hologram (plain diamonds when it has none); and the edge. The arms go into the masks as pictures by data address, never as markup.
+- **Top Trumps, three directions.** `DeckOptions.variant` 1, 2 or 3 draws Gauges, Retro or Radar; without it the style is as before. For choosing only: `npm run trumps`.

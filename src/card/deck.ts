@@ -11,7 +11,7 @@
 // Plain numbers and words only: the drawing is in deck-render.ts.
 
 import * as format from './format.ts';
-import type { CardData } from './model.ts';
+import { complete, type CardData } from './model.ts';
 
 export const STYLES = [
   // The names are Stijn's working titles. Each needs a name of Eurth's own before the door.
@@ -187,27 +187,150 @@ export function holoStats(data: CardData): HoloStats {
   return out;
 }
 
+/** What a skill does on the table: it decides the symbol beside its name. */
+export type SkillKind = 'attack' | 'defence' | 'power';
+
+/** A nation's one invented skill on the spell card: a name and a line of rules, for a smile. */
+export interface Skill {
+  kind: SkillKind;
+  name: string;
+  text: string;
+}
+
+/**
+ * How a nation stands among the others, which decides the kind of joke it gets:
+ *   - mighty: its numbers are near the top of their bands, so its skill is a handicap;
+ *   - humble: a poor or weak nation, so its skill is quietly the best in the game;
+ *   - plain: everyone else, whose skill follows from their first keyword.
+ * The point is balance: the big ones can laugh at themselves, and the small ones have nothing
+ * to be jealous of.
+ */
+export type Standing = 'mighty' | 'humble' | 'plain';
+
+const skill = (kind: SkillKind, name: string, text: string): Skill => ({ kind, name, text });
+
+/** For a nation that hardly needs the help. */
+const MIGHTY: readonly Skill[] = [
+  skill('power', 'Red Tape', 'Before this nation attacks, it must hold a public consultation. It attacks next turn, if the minutes are approved.'),
+  skill('defence', 'Too Big to Hide', 'Every other nation always knows where this one is. It could not sneak up on a sleeping cat.'),
+  skill('power', 'Committee of Committees', 'Whenever this nation would do something clever, it forms a working group instead.'),
+  skill('attack', 'Parade First', 'This nation may not attack until it has held a parade. The parade takes all turn.'),
+  skill('defence', 'Heavy Crown', 'So grand that it enters play out of breath, and asking for a chair.'),
+];
+
+/** For a nation the numbers are unkind to. Each of these wins games. */
+const HUMBLE: readonly Skill[] = [
+  skill('power', 'Grandmother’s Kitchen', 'Once per game, every nation stops fighting and comes to dinner. Nobody attacks the host. Ever.'),
+  skill('defence', 'Nothing to Steal', 'Raiders leave empty-handed, a little embarrassed, and carrying a jar of homemade jam.'),
+  skill('attack', 'Underdog', 'When a nation with twice its power attacks, the crowd picks a side. It is never the big one.'),
+  skill('power', 'Everybody Knows Somebody', 'Tap: call in a favour from a cousin. There is always a cousin.'),
+  skill('defence', 'Stubborn as Bedrock', 'This nation has been conquered on paper nine times. Nobody has told it.'),
+];
+
+/** For everyone else: one skill for each keyword. */
+const BY_TRAIT: Readonly<Record<string, Skill>> = {
+  wealthy: skill('power', 'Discreet Banking', 'Tap: an opponent’s treasure goes missing. Nobody saw anything, and the receipts are in order.'),
+  militarist: skill('attack', 'Boots by the Door', 'Attacks first, asks questions never, and polishes the boots afterwards.'),
+  dynasty: skill('defence', 'Awkward Family Dinner', 'Enemy envoys are seated between two great-aunts. They will agree to anything in order to leave.'),
+  populous: skill('attack', 'Rush Hour', 'Sends so many people that the enemy capital simply runs out of pavement.'),
+  vast: skill('defence', 'The Scenic Route', 'Invaders get lost for three turns. One of them founds a village and stays.'),
+  crowded: skill('defence', 'No Room at All', 'An invading army arrives and cannot find anywhere to park.'),
+  booming: skill('power', 'Growth Spurt', 'At the start of each turn this nation gets a little bigger, and needs new trousers.'),
+  'long-lived': skill('power', 'Back in My Day', 'Counter target bright idea. This nation has seen it tried before, and it did not work then either.'),
+  'wide-open': skill('defence', 'Miles of Nothing', 'Attackers must cross it all on foot. Half of them take up birdwatching on the way.'),
+  small: skill('defence', 'Missing from the Map', 'Cannot be the target of anyone who cannot find it. Most cannot.'),
+};
+
+/** For a nation of no extremes at all. */
+const ORDINARY: readonly Skill[] = [
+  skill('power', 'Strongly Worded Letter', 'Deals no damage. The target feels rather bad about itself all the same.'),
+  skill('defence', 'Tea Break', 'At four o’clock all fighting stops. This is not open to discussion.'),
+  skill('power', 'Sensible Shoes', 'Never the first to arrive, never the last to leave, and never once caught in the rain.'),
+];
+
+/** The same name always gives the same number, so a nation keeps its skill from visit to visit. */
+function nameNumber(name: string): number {
+  let hash = 0;
+  for (const letter of name) hash = (hash * 31 + (letter.codePointAt(0) ?? 0)) % 1_000_003;
+  return hash;
+}
+
+/** Where the numbers put a nation. Fixed lines, like the ratings: never one nation against another. */
+export function standing(data: CardData): Standing {
+  const rated = ratings(data);
+  const power = average(rated.forces, rated.gdp);
+  const all = average(rated.population, rated.gdp, rated.area, rated.forces, rated.gdpPerPerson);
+  if ((power !== undefined && power >= 8) || (all !== undefined && all >= 8)) return 'mighty';
+  if ((rated.gdpPerPerson !== undefined && rated.gdpPerPerson <= 3) || (power !== undefined && power <= 3)) return 'humble';
+  return 'plain';
+}
+
+/** The one skill a nation gets. A card with no numbers at all has none yet. */
+export function skillOf(data: CardData): Skill | undefined {
+  const rated = ratings(data);
+  if (!Object.keys(rated).length) return undefined;
+  const pick = nameNumber(data.name);
+  const place = standing(data);
+  if (place === 'mighty') return MIGHTY[pick % MIGHTY.length];
+  if (place === 'humble') return HUMBLE[pick % HUMBLE.length];
+  const first = traits(data)[0];
+  return (first && BY_TRAIT[first.id]) ?? ORDINARY[pick % ORDINARY.length];
+}
+
+/**
+ * A nation's classes, as a fantasy game names its characters: what it would be if it were one
+ * adventurer. Up to two, from fixed rules, most telling first.
+ */
+export function classesOf(data: CardData): string[] {
+  const ids = new Set(traits(data).map((trait) => trait.id));
+  const government = (data.government ?? '').toLowerCase();
+  const out: string[] = [];
+  const add = (word: string): void => {
+    if (!out.includes(word)) out.push(word);
+  };
+  if (ids.has('dynasty') || /monarch|kingdom|empire|duchy|principality|sultanate/.test(government)) add('Noble');
+  if (ids.has('militarist')) add('Knight');
+  if (ids.has('wealthy')) add('Merchant');
+  if (/theocra|ecclesi|caliphate/.test(government)) add('Cleric');
+  if (ids.has('populous')) add('Giant');
+  if (ids.has('small')) add('Halfling');
+  if (ids.has('vast') || ids.has('wide-open')) add('Ranger');
+  if (ids.has('crowded')) add('Rogue');
+  if (ids.has('booming')) add('Artificer');
+  if (ids.has('long-lived')) add('Sage');
+  if (standing(data) === 'humble') add('Peasant Hero');
+  if (/republic|democra|federa|confedera/.test(government)) add('Advisor');
+  if (!out.length) add('Bard');
+  return out.slice(0, 2);
+}
+
 export interface ArcaneStats {
   /** One to five pips in the corner: how big a nation it is to bring into play. */
   cost?: number;
-  /** "Nation — Federal republic". */
+  /** "Nation — Noble Sage", or "Legendary Nation — ..." for a complete profile. */
   typeLine: string;
+  classes: string[];
   keywords: Trait[];
+  skill?: Skill;
   power?: number;
   toughness?: number;
 }
 
-const average = (...values: (number | undefined)[]): number | undefined => {
+function average(...values: (number | undefined)[]): number | undefined {
   const known = values.filter((value): value is number => value !== undefined);
   return known.length ? Math.round(known.reduce((a, b) => a + b, 0) / known.length) : undefined;
-};
+}
 
 export function arcaneStats(data: CardData): ArcaneStats {
   const rated = ratings(data);
+  const classes = classesOf(data);
   const out: ArcaneStats = {
-    typeLine: data.government ? `Nation — ${format.capitalise(data.government)}` : 'Nation',
-    keywords: traits(data).slice(0, 2),
+    typeLine: `${complete(data) ? 'Legendary Nation' : 'Nation'} — ${classes.join(' ')}`,
+    classes,
+    keywords: traits(data).slice(0, 3),
   };
+  const special = skillOf(data);
+  if (special) out.skill = special;
   if (rated.population !== undefined) out.cost = Math.max(1, Math.ceil(rated.population / 2));
   // Power: how hard it hits. Toughness: how much it can take.
   const power = average(rated.forces, rated.gdp);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTINENTS, STYLES, arcaneStats, continentOf, holoStats, linearRating, logRating, ratings, styleOf, traits, trumpRows } from '../src/card/deck.ts';
+import { CONTINENTS, STYLES, arcaneStats, classesOf, continentOf, holoStats, linearRating, logRating, ratings, skillOf, standing, styleOf, traits, trumpRows } from '../src/card/deck.ts';
 import { DECK_HEIGHT, DECK_WIDTH, contrast, paletteOf, renderDeck } from '../src/card/deck-render.ts';
 import { EXAMPLES } from '../src/card/examples.ts';
 import type { CardData } from '../src/card/model.ts';
@@ -134,7 +134,33 @@ describe('what each style prints', () => {
       if (stats.cost !== undefined) expect(stats.cost).toBeLessThanOrEqual(5);
       for (const value of [stats.power, stats.toughness]) if (value !== undefined) expect(value).toBeGreaterThanOrEqual(1);
     }
-    expect(arcaneStats(card({ government: 'federal republic' })).typeLine).toBe('Nation — Federal republic');
+    expect(arcaneStats(card({ government: 'federal republic' })).typeLine).toBe('Nation — Advisor');
+  });
+
+  it('spell style: one or two classes from fixed rules, and a bard when nothing tells', () => {
+    expect(classesOf(card({}))).toEqual(['Bard']);
+    expect(classesOf(card({ government: 'absolute monarchy', population: 400_000 }))).toEqual(['Noble', 'Halfling']);
+    expect(classesOf(card({ population: 2e8, areaKm2: 9e6, gdpUsd: 1.5e13 }))).toEqual(['Merchant', 'Giant']);
+    for (const data of examples) expect(classesOf(data).length).toBeLessThanOrEqual(2);
+  });
+
+  it('spell style: the mighty get a handicap, the humble a quiet wonder, and nobody without numbers a skill', () => {
+    const giant = card({ name: 'Bigland', population: 9e8, areaKm2: 9e6, gdpUsd: 1.9e13, activeMilitary: 1.8e6 });
+    const poor = card({ name: 'Smallholm', population: 3e6, areaKm2: 4e4, gdpUsd: 4e9, activeMilitary: 2000 });
+    expect(standing(giant)).toBe('mighty');
+    expect(standing(poor)).toBe('humble');
+    expect(standing(card({ population: 1.2e7, gdpUsd: 5e11, activeMilitary: 4e4 }))).toBe('plain');
+    expect(skillOf(card({}))).toBeUndefined();
+    // The same nation keeps its skill; the text fits the card.
+    expect(skillOf(giant)).toEqual(skillOf(giant));
+    for (const data of [giant, poor, ...examples]) {
+      const skill = skillOf(data);
+      if (!skill) continue;
+      expect(skill.name.length).toBeLessThanOrEqual(26);
+      expect(skill.text.length).toBeLessThanOrEqual(130);
+    }
+    // A wealthy, middling nation gets the skill of its first keyword.
+    expect(skillOf(card({ name: 'Goldmere', population: 5e6, gdpUsd: 4e11, activeMilitary: 2e4 }))?.name).toBe('Discreet Banking');
   });
 
   it('stats style: always the same six rows, real numbers or a dash', () => {
@@ -161,6 +187,35 @@ describe('drawing', () => {
             expect(box.x + box.w).toBeLessThanOrEqual(DECK_WIDTH);
             expect(box.y + box.h).toBeLessThanOrEqual(DECK_HEIGHT);
           }
+        }
+      }
+    }
+  });
+
+  it('spell style: a frame for each continent, each a readable card', () => {
+    const shapes = new Set<string>();
+    for (const continent of [undefined, ...CONTINENTS.map((entry) => entry.id)]) {
+      const drawn = renderDeck(examples[0]!, { style: 'arcane', side: 'front', continent, seed: 1 });
+      expect(drawn.pictures.map((box) => box.which)).toEqual(['flag', 'arms']);
+      // The first panel drawn is the name's bar: its outline is the frame's own.
+      shapes.add(/<path d="([^"]+)" fill="url\(#parchment\)"/.exec(drawn.svg)?.[1] ?? '');
+    }
+    expect(shapes.size).toBe(CONTINENTS.length + 1);
+    // Two continents have a pale border: the words on it are ink there, white on the others.
+    expect(renderDeck(examples[0]!, { style: 'arcane', side: 'front', continent: 'AR' }).svg).toContain('fill="#c9ccd2"');
+    expect(contrast('#16181d', '#c9ccd2')).toBeGreaterThanOrEqual(7);
+    expect(contrast('#16181d', '#f6f3ea')).toBeGreaterThanOrEqual(7);
+  });
+
+  it('numbers style: three directions to choose from, each a whole card on both sides', () => {
+    for (const data of examples) {
+      for (const variant of [1, 2, 3] as const) {
+        for (const side of ['front', 'back'] as const) {
+          const drawn = renderDeck(data, { style: 'trumps', side, continent: 'AU', variant });
+          expect(drawn.svg.startsWith('<svg')).toBe(true);
+          expect(drawn.svg).not.toContain('NaN');
+          expect(drawn.svg).not.toContain('undefined');
+          expect(drawn.pictures.length).toBe(side === 'front' ? (data.flag ? 1 : 0) + (data.arms ? 1 : 0) : 0);
         }
       }
     }

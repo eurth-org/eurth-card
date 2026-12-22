@@ -42,6 +42,8 @@ export interface DeckOptions {
   measure?: Measure;
   /** False leaves the flag and arms out, to be laid over the card on a canvas. Default true. */
   pictures?: boolean;
+  /** For the numbers style only: one of three directions still being chosen between. Not in the tool. */
+  variant?: 1 | 2 | 3;
 }
 
 /** Where a flag or the arms goes, for a canvas that draws them separately. */
@@ -223,9 +225,17 @@ function picture(ctx: Ctx, which: 'flag' | 'arms', source: Picture, x: number, y
 }
 
 /** The flag and the arms side by side on white, like the top of a wiki page. */
-function pictureWindow(ctx: Ctx, x: number, y: number, w: number, h: number, border: string, thick = 4, serif = false): void {
-  ctx.parts.push(rect(x, y, w, h, WHITE, `stroke="${border}" stroke-width="${thick}" rx="6"`));
+function pictureWindow(ctx: Ctx, x: number, y: number, w: number, h: number, border: string, thick = 4, serif = false, shape?: Shape, rise = 0): void {
+  ctx.parts.push(
+    shape
+      ? `<path d="${shape(x, y, w, h)}" fill="${WHITE}" stroke="${border}" stroke-width="${thick}" stroke-linejoin="round"/>`
+      : rect(x, y, w, h, WHITE, `stroke="${border}" stroke-width="${thick}" rx="6"`),
+  );
+  // Under a shaped top (an arch, a gable) the pictures keep below where it comes down.
   const pad = 26;
+  const lift = Math.max(0, rise - 12);
+  y += lift;
+  h -= lift;
   const { flag, arms } = ctx.data;
   const innerW = w - pad * 2;
   const innerH = h - pad * 2;
@@ -440,7 +450,7 @@ function holoFront(ctx: Ctx): void {
 // book face, and parchment to write on.
 
 /** True where the frame shows between the panels: only there is a pattern worth drawing. */
-const inFrame = (x: number, y: number): boolean => x < 76 || x > 674 || y < 62 || y > 930 || (y > 116 && y < 140) || (y > 518 && y < 544) || (y > 594 && y < 618);
+const inFrame = (x: number, y: number): boolean => x < 110 || x > 640 || y < 62 || y > 880 || (y > 100 && y < 210) || (y > 420 && y < 560);
 
 /**
  * A natural pattern for the frame, from a number: leaves, veins, ripples, pebbles or bark.
@@ -532,17 +542,137 @@ function seedOf(name: string): number {
   return hash >>> 0;
 }
 
-/** A parchment panel: lighter at the top, with a dark outline and a pale line inside it. */
-function parchment(ctx: Ctx, x: number, y: number, w: number, h: number, radius: number): void {
+// Small symbols, each drawn in a 24 by 24 box, for the things a card names: its strengths, its
+// keywords, and the headings on its back. Drawn for Card; a symbol always sits beside its word.
+const ICONS = {
+  sword: '<path d="M20.5 2H17L7.5 11.5l3 3L20.5 5.5zM6.1 12.9l-1.4 1.4 1.6 1.6-3.8 3.8 1.8 1.8 3.8-3.8 1.6 1.6 1.4-1.4z"/>',
+  shield: '<path d="M12 2l8 3v6c0 5.2-3.3 9-8 11-4.7-2-8-5.8-8-11V5z"/>',
+  spark: '<path d="M12 1.500l2.5 8L22.5 12l-8 2.500L12 22.500l-2.5-8L1.5 12l8-2.500z"/>',
+  assembly: '<path d="M12 2l10 5v2H2V7zM4 10.500h3V18H4zM10.5 10.500h3V18h-3zM17 10.500h3V18h-3zM2 19.500h20V22H2z"/>',
+  history: '<path d="M6 2h12v2.500c0 2.8-1.9 5-4.3 7.5 2.4 2.5 4.3 4.7 4.3 7.500V22H6v-2.500c0-2.8 1.9-5 4.3-7.500C7.9 9.5 6 7.3 6 4.500z"/>',
+  facts: '<path fill-rule="evenodd" d="M5 2.500h14a1 1 0 0 1 1 1v17a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1zM7.5 7v2h9V7zm0 4v2h9v-2zm0 4v2h6v-2z"/>',
+  people: '<circle cx="12" cy="7.6" r="3.4"/><path d="M5 20.500c0-4.4 3-7 7-7s7 2.6 7 7z"/><circle cx="4.8" cy="10.4" r="2.3"/><circle cx="19.2" cy="10.4" r="2.3"/>',
+  coin: '<path fill-rule="evenodd" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2.600a6.4 6.4 0 1 1 0 12.8 6.4 6.4 0 0 1 0-12.800zM11 7.500h2v9h-2z"/>',
+  land: '<path d="M1.5 20.500L8.5 8l3.8 6.2 2.7-3.7 7.5 10z"/>',
+  heart: '<path d="M12 21C5.5 15.6 2 12.4 2 8.600A4.6 4.6 0 0 1 12 6.200a4.6 4.6 0 0 1 10 2.400c0 3.8-3.5 7-10 12.400z"/>',
+  crown: '<path d="M3 18.500h18V21H3zM3.3 16.500L2 7l5.5 4.200L12 4l4.5 7.200L22 7l-1.3 9.500z"/>',
+  growth: '<path d="M3 20.500V18l6-6.5 4 3.5 5-6.2-2.3-1.8 6.3-2-.6 6.6-2.1-1.6-6 7.5-4-3.500z"/>',
+} as const;
+type IconName = keyof typeof ICONS;
+
+/** One symbol, its box's top left at x and y. */
+function icon(ctx: Ctx, name: IconName, x: number, y: number, size: number, fill = INK): void {
+  ctx.parts.push(`<g transform="translate(${n(x)} ${n(y)}) scale(${n(size / 24)})" fill="${fill}">${ICONS[name]}</g>`);
+}
+
+/** The symbol for each keyword a nation can earn. */
+const TRAIT_ICON: Readonly<Record<string, IconName>> = {
+  wealthy: 'coin',
+  militarist: 'sword',
+  dynasty: 'crown',
+  populous: 'people',
+  vast: 'land',
+  crowded: 'people',
+  booming: 'growth',
+  'long-lived': 'heart',
+  'wide-open': 'land',
+  small: 'spark',
+};
+
+// ---------------------------------------------------------------------------------------------
+// Shapes for the spell style's frames. Each takes a box and gives a path.
+
+type Shape = (x: number, y: number, w: number, h: number) => string;
+
+const rounded = (r: number): Shape => (x, y, w, h) => {
+  const c = Math.min(r, w / 2, h / 2);
+  return `M${n(x + c)} ${n(y)}H${n(x + w - c)}a${n(c)} ${n(c)} 0 0 1 ${n(c)} ${n(c)}V${n(y + h - c)}a${n(c)} ${n(c)} 0 0 1 ${n(-c)} ${n(c)}H${n(x + c)}a${n(c)} ${n(c)} 0 0 1 ${n(-c)} ${n(-c)}V${n(y + c)}a${n(c)} ${n(c)} 0 0 1 ${n(c)} ${n(-c)}z`;
+};
+/** Corners cut straight across, like a plate of metal. */
+const chamfered = (cut: number): Shape => (x, y, w, h) => {
+  const c = Math.min(cut, w / 2, h / 2);
+  return `M${n(x + c)} ${n(y)}H${n(x + w - c)}l${n(c)} ${n(c)}V${n(y + h - c)}l${n(-c)} ${n(c)}H${n(x + c)}l${n(-c)} ${n(-c)}V${n(y + c)}z`;
+};
+/** Corners bitten out in a quarter circle, as on a ticket or a carved panel. */
+const notched = (r: number): Shape => (x, y, w, h) => {
+  const c = Math.min(r, w / 2, h / 2);
+  return `M${n(x + c)} ${n(y)}H${n(x + w - c)}a${n(c)} ${n(c)} 0 0 0 ${n(c)} ${n(c)}V${n(y + h - c)}a${n(c)} ${n(c)} 0 0 0 ${n(-c)} ${n(c)}H${n(x + c)}a${n(c)} ${n(c)} 0 0 0 ${n(-c)} ${n(-c)}V${n(y + c)}a${n(c)} ${n(c)} 0 0 0 ${n(c)} ${n(-c)}z`;
+};
+/** Corners in two steps, like the foot of a ziggurat. */
+const stepped = (step: number): Shape => (x, y, w, h) => {
+  const s = Math.min(step, w / 4, h / 4);
+  const r = x + w;
+  const b = y + h;
+  return `M${n(x + 2 * s)} ${n(y)}H${n(r - 2 * s)}v${n(s)}h${n(s)}v${n(s)}h${n(s)}V${n(b - 2 * s)}h${n(-s)}v${n(s)}h${n(-s)}v${n(s)}H${n(x + 2 * s)}v${n(-s)}h${n(-s)}v${n(-s)}h${n(-s)}V${n(y + 2 * s)}h${n(s)}v${n(-s)}h${n(s)}z`;
+};
+/** Both ends drawn to a point, like a cut crystal. */
+const pointed: Shape = (x, y, w, h) => `M${n(x + h / 2)} ${n(y)}H${n(x + w - h / 2)}L${n(x + w)} ${n(y + h / 2)}L${n(x + w - h / 2)} ${n(y + h)}H${n(x + h / 2)}L${n(x)} ${n(y + h / 2)}z`;
+/** A ribbon with a swallowtail cut into each end. */
+const ribbon = (cut: number): Shape => (x, y, w, h) => `M${n(x)} ${n(y)}H${n(x + w)}L${n(x + w - cut)} ${n(y + h / 2)}L${n(x + w)} ${n(y + h)}H${n(x)}L${n(x + cut)} ${n(y + h / 2)}z`;
+/** A tab that leans: wider at the top than at the foot. */
+const leaning = (lean: number): Shape => (x, y, w, h) => `M${n(x)} ${n(y)}H${n(x + w)}L${n(x + w - lean)} ${n(y + h)}H${n(x + lean)}z`;
+/** A window with a round arch for a top. */
+const arched = (rise: number): Shape => (x, y, w, h) => `M${n(x)} ${n(y + h)}V${n(y + rise)}Q${n(x + w / 2)} ${n(y - rise)} ${n(x + w)} ${n(y + rise)}V${n(y + h)}z`;
+/** A window with a pointed arch for a top. */
+const gothic = (rise: number): Shape => (x, y, w, h) =>
+  `M${n(x)} ${n(y + h)}V${n(y + rise)}C${n(x + w * 0.16)} ${n(y + rise * 0.35)} ${n(x + w * 0.36)} ${n(y + rise * 0.1)} ${n(x + w / 2)} ${n(y)}C${n(x + w * 0.64)} ${n(y + rise * 0.1)} ${n(x + w * 0.84)} ${n(y + rise * 0.35)} ${n(x + w)} ${n(y + rise)}V${n(y + h)}z`;
+/** A window with a gable: two straight slopes to a ridge. */
+const gabled = (rise: number): Shape => (x, y, w, h) => `M${n(x)} ${n(y + h)}V${n(y + rise)}L${n(x + w / 2)} ${n(y)}L${n(x + w)} ${n(y + rise)}V${n(y + h)}z`;
+/** Rounded at the foot only. */
+const footed = (r: number): Shape => (x, y, w, h) => `M${n(x)} ${n(y)}H${n(x + w)}V${n(y + h - r)}a${n(r)} ${n(r)} 0 0 1 ${n(-r)} ${n(r)}H${n(x + r)}a${n(r)} ${n(r)} 0 0 1 ${n(-r)} ${n(-r)}z`;
+
+/**
+ * The frame a continent's spell cards come in: the shape of the bars, of the picture's window
+ * and of the text box, and the colour of the card's outer border. The parts sit in the same
+ * places on every frame, so two cards can still be read side by side.
+ */
+interface Frame {
+  /** The name's bar and the type line's bar. */
+  bar: Shape;
+  window: Shape;
+  /** How far the window's top comes down at its sides: the pictures stay below it. */
+  rise: number;
+  box: Shape;
+  /** The card's outer border, and the ink that is read on it. */
+  border: string;
+  borderInk: string;
+  /** Rivets in the corners of the plates. */
+  rivets?: boolean;
+}
+
+const DARK_BORDER = { border: FRAME_DARK, borderInk: WHITE } as const;
+const PLAIN_FRAME: Frame = { bar: rounded(14), window: rounded(6), rise: 0, box: rounded(6), ...DARK_BORDER };
+const FRAMES: Readonly<Record<ContinentId, Frame>> = {
+  // Alharu: stepped stone.
+  AL: { bar: stepped(9), window: stepped(12), rise: 0, box: stepped(12), ...DARK_BORDER },
+  // Antargis: cut ice.
+  AN: { bar: pointed, window: gabled(46), rise: 46, box: chamfered(26), ...DARK_BORDER },
+  // Argis: riveted plate, with a silver border.
+  AR: { bar: chamfered(16), window: chamfered(24), rise: 0, box: chamfered(24), border: '#c9ccd2', borderInk: INK, rivets: true },
+  // Aurelia: a sunlit arch, with a white border.
+  AU: { bar: rounded(37), window: arched(34), rise: 40, box: rounded(28), border: '#f6f3ea', borderInk: INK },
+  // Europa: carved panels and a pointed arch.
+  EU: { bar: notched(16), window: gothic(64), rise: 64, box: notched(20), ...DARK_BORDER },
+  // Marenesia: ribbons in the wind.
+  MA: { bar: ribbon(22), window: rounded(44), rise: 0, box: footed(40), ...DARK_BORDER },
+  // Thalassa: leaning tabs.
+  TH: { bar: leaning(22), window: chamfered(40), rise: 0, box: footed(26), ...DARK_BORDER },
+};
+
+const frameOf = (ctx: Ctx): Frame => (ctx.badge ? FRAMES[ctx.badge as ContinentId] : undefined) ?? PLAIN_FRAME;
+
+/** A parchment panel in a frame's shape: lighter at the top, a dark outline, a pale line inside. */
+function parchment(ctx: Ctx, shape: Shape, x: number, y: number, w: number, h: number): void {
   ctx.parts.push(
-    rect(x, y, w, h, 'url(#parchment)', `rx="${radius}" stroke="${FRAME_DARK}" stroke-width="3"`),
-    `<rect x="${x + 4}" y="${y + 4}" width="${w - 8}" height="${h - 8}" rx="${Math.max(0, radius - 4)}" fill="none" stroke="${WHITE}" stroke-opacity="0.7" stroke-width="1.5"/>`,
+    `<path d="${shape(x, y, w, h)}" fill="url(#parchment)" stroke="${FRAME_DARK}" stroke-width="3" stroke-linejoin="round"/>`,
+    `<path d="${shape(x + 5, y + 5, w - 10, h - 10)}" fill="none" stroke="${WHITE}" stroke-opacity="0.7" stroke-width="1.5"/>`,
   );
 }
 
-/** The dark border, the patterned frame and what the panels are filled with. */
-function arcaneChrome(ctx: Ctx): void {
+/** The border, the patterned frame and what the panels are filled with. */
+function arcaneChrome(ctx: Ctx): Frame {
   const { tint, panel } = ctx;
+  const frame = frameOf(ctx);
   gradient(ctx, 'parchment', [
     [0, mix(panel, WHITE, 0.55)],
     [1, panel],
@@ -552,76 +682,111 @@ function arcaneChrome(ctx: Ctx): void {
     `<radialGradient id="shade" cx="0.5" cy="0.45" r="0.75"><stop offset="0.55" stop-color="#000000" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity="0.4"/></radialGradient>`,
   );
   ctx.parts.push(
-    rect(0, 0, DECK_WIDTH, DECK_HEIGHT, FRAME_DARK, 'rx="34"'),
+    // A pale border keeps a hairline of its own, so the card has an edge on a white table.
+    rect(0, 0, DECK_WIDTH, DECK_HEIGHT, frame.border, frame.border === FRAME_DARK ? 'rx="34"' : `rx="34" stroke="${INK_MUTED}" stroke-width="3"`),
     // A pale hairline keeps the frame apart from the border, whatever the continent (Alharu's is black).
-    rect(24, 24, 702, 976, tint, `rx="16" stroke="${PAPER}" stroke-width="2"`),
+    rect(24, 24, 702, 976, tint, `rx="16" stroke="${frame.border === FRAME_DARK ? PAPER : FRAME_DARK}" stroke-width="2"`),
     `<g clip-path="url(#inside)">${naturalPattern(tint, ctx.seed)}<rect x="24" y="24" width="702" height="976" fill="url(#shade)"/></g>`,
   );
+  return frame;
+}
+
+/** The line along the foot of the card, on its border. */
+function arcaneFoot(ctx: Ctx, frame: Frame, right: string): void {
+  text(ctx, 'card.eurth.org', { x: 40, y: 1012, width: 300, size: 17, fill: frame.borderInk, serif: true });
+  if (right) text(ctx, right, { x: 350, y: 1012, width: 360, size: 17, fill: frame.borderInk, align: 'end', serif: true });
+}
+
+/** Four rivets in the corners of a plate. */
+function rivets(ctx: Ctx, x: number, y: number, w: number, h: number, inset: number): void {
+  for (const [cx, cy] of [[x + inset, y + inset], [x + w - inset, y + inset], [x + inset, y + h - inset], [x + w - inset, y + h - inset]] as const) {
+    ctx.parts.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="4.5" fill="${INK_MUTED}" stroke="${WHITE}" stroke-opacity="0.8" stroke-width="1.5"/>`);
+  }
 }
 
 function arcaneFront(ctx: Ctx): void {
   const stats = arcaneStats(ctx.data);
   const rated = stats.power !== undefined || stats.toughness !== undefined;
   const { tint } = ctx;
-  arcaneChrome(ctx);
+  const frame = arcaneChrome(ctx);
 
-  // The arrangement is Card's own: the continent badge sits in the title bar, the cost is a
+  // The arrangement is Card's own: the continent badge sits in the name's bar, the cost is a
   // row of pips at the head of the line under the picture, and power and toughness are two
-  // named cells across the foot of the text.
-  parchment(ctx, 46, 46, 658, 74, 14);
-  badge(ctx, 664, 83, 23, true);
-  text(ctx, displayName(ctx.data), { x: 70, y: 58, width: ctx.badge ? 556 : 610, size: 40, minSize: 24, weight: 700, serif: true });
+  // named cells across the foot of the text. The shapes change with the continent (FRAMES).
+  parchment(ctx, frame.bar, 46, 46, 658, 74);
+  badge(ctx, 648, 83, 23, true);
+  text(ctx, displayName(ctx.data), { x: 82, y: 58, width: ctx.badge ? 532 : 586, size: 40, minSize: 24, weight: 700, serif: true });
 
-  pictureWindow(ctx, 58, 134, 634, 388, FRAME_DARK, 4, true);
-  ctx.parts.push(`<rect x="64" y="140" width="622" height="376" rx="3" fill="none" stroke="${ctx.edge}" stroke-width="1.5"/>`);
+  pictureWindow(ctx, 58, 134, 634, 316, FRAME_DARK, 4, true, frame.window, frame.rise);
+  ctx.parts.push(`<path d="${frame.window(65, 141, 620, 302)}" fill="none" stroke="${ctx.edge}" stroke-width="1.5"/>`);
 
   // The line under the picture: the cost in pips, then what kind of nation it is.
-  parchment(ctx, 46, 536, 658, 62, 14);
+  parchment(ctx, frame.bar, 46, 462, 658, 58);
   const pips = stats.cost ?? 0;
-  const pipR = 13;
+  const pipR = 12;
   const pipsW = pips ? pips * (pipR * 2 + 6) + 8 : 0;
   for (let index = 0; index < pips; index++) {
-    const cx = 70 + pipR + index * (pipR * 2 + 6);
+    const cx = 82 + pipR + index * (pipR * 2 + 6);
     ctx.parts.push(
-      `<circle cx="${cx}" cy="567" r="${pipR}" fill="${tint}" stroke="${FRAME_DARK}" stroke-width="3"/>`,
-      `<ellipse cx="${cx - 3}" cy="562" rx="6" ry="3.4" fill="${WHITE}" opacity="0.5"/>`,
+      `<circle cx="${cx}" cy="491" r="${pipR}" fill="${tint}" stroke="${FRAME_DARK}" stroke-width="3"/>`,
+      `<ellipse cx="${cx - 3}" cy="486" rx="5.5" ry="3.2" fill="${WHITE}" opacity="0.5"/>`,
     );
   }
-  text(ctx, stats.typeLine, { x: 70 + pipsW, y: 548, width: 612 - pipsW, size: 27, minSize: 18, weight: 700, serif: true });
+  text(ctx, stats.typeLine, { x: 82 + pipsW, y: 473, width: 586 - pipsW, size: 26, minSize: 17, weight: 700, serif: true });
 
-  // The text: keywords, each with its reason, then the motto as flavour text.
-  parchment(ctx, 58, 612, 634, 302, 6);
-  let y = 630;
-  for (const keyword of stats.keywords) {
-    text(ctx, keyword.name, { x: 84, y, width: 582, size: 29, weight: 700, serif: true });
-    y += 38;
-    y += text(ctx, `(${keyword.reason}.)`, { x: 84, y, width: 582, size: 22, italic: true, fill: INK_MUTED, maxLines: 2, serif: true }) + 10;
+  // The text box: the keywords on one line, the nation's own skill, then the motto as flavour.
+  parchment(ctx, frame.box, 58, 534, 634, 380);
+  if (frame.rivets) {
+    rivets(ctx, 46, 46, 658, 74, 14);
+    rivets(ctx, 46, 462, 658, 58, 13);
+    rivets(ctx, 58, 534, 634, 380, 15);
   }
-  if (!stats.keywords.length) {
-    y += text(ctx, 'A nation of few extremes: no keyword yet.', { x: 84, y, width: 582, size: 23, italic: true, fill: INK_MUTED, serif: true }) + 10;
+  const left = 92;
+  const width = 566;
+  const floor = rated ? 826 : 892;
+  let y = 554;
+  if (stats.keywords.length) {
+    let x = left;
+    for (const keyword of stats.keywords) {
+      const wide = ctx.measure(keyword.name, { size: 26, weight: 700 }) * SERIF_WIDER;
+      if (x + 30 + wide > left + width) break;
+      icon(ctx, TRAIT_ICON[keyword.id] ?? 'spark', x, y + 5, 24, INK_MUTED);
+      text(ctx, keyword.name, { x: x + 31, y, width: wide + 8, size: 26, weight: 700, serif: true });
+      x += 31 + wide + 26;
+    }
+    y += 48;
   }
-  if (ctx.data.motto) {
+  if (stats.skill) {
+    const sign: IconName = stats.skill.kind === 'attack' ? 'sword' : stats.skill.kind === 'defence' ? 'shield' : 'spark';
+    ctx.parts.push(`<circle cx="${left + 16}" cy="${n(y + 18)}" r="17" fill="${FRAME_DARK}"/>`);
+    icon(ctx, sign, left + 5, y + 7, 22, WHITE);
+    text(ctx, stats.skill.name, { x: left + 44, y: y - 1, width: width - 44, size: 31, minSize: 20, weight: 700, serif: true });
+    y += 48;
+    y += text(ctx, stats.skill.text, { x: left, y, width, size: 25, maxLines: 4, serif: true }) + 12;
+  } else if (!stats.keywords.length) {
+    y += text(ctx, 'Its numbers are still to come: give it a population, an economy or an army, and it earns a skill.', { x: left, y, width, size: 23, italic: true, fill: INK_MUTED, maxLines: 3, serif: true }) + 8;
+  }
+  if (ctx.data.motto && floor - y > 62) {
     // A small flourish between the rules and the flavour text: a rule with a diamond on it.
     ctx.parts.push(
-      `<line x1="150" y1="${n(y + 10)}" x2="600" y2="${n(y + 10)}" stroke="${INK_MUTED}" stroke-width="1"/>`,
+      `<line x1="170" y1="${n(y + 10)}" x2="580" y2="${n(y + 10)}" stroke="${INK_MUTED}" stroke-width="1"/>`,
       `<path d="M375 ${n(y + 4)}l7 6-7 6-7-6z" fill="${INK_MUTED}"/>`,
     );
-    text(ctx, `“${ctx.data.motto}”`, { x: 84, y: y + 24, width: 582, size: 24, minSize: 17, maxLines: Math.max(1, Math.floor(((rated ? 826 : 896) - y - 24) / 31)), italic: true, serif: true });
+    text(ctx, `“${ctx.data.motto}”`, { x: left, y: y + 26, width, size: 25, minSize: 17, maxLines: Math.max(1, Math.floor((floor - y - 26) / 33)), italic: true, fill: INK_MUTED, serif: true });
   }
 
-  // Power and toughness, each named, out of ten.
+  // Power and toughness, each with its sign and its name, out of ten.
   if (rated) {
-    const cell = (x: number, label: string, value: number | undefined): void => {
-      ctx.parts.push(rect(x, 842, 284, 56, WHITE, `stroke="${FRAME_DARK}" stroke-width="3" rx="10"`));
-      text(ctx, label, { x: x + 18, y: 855, width: 150, size: 22, fill: INK_MUTED, serif: true });
-      text(ctx, value === undefined ? '—' : `${value} of 10`, { x: x + 130, y: 850, width: 138, size: 30, weight: 700, align: 'end', serif: true });
+    const cell = (x: number, sign: IconName, label: string, value: number | undefined): void => {
+      ctx.parts.push(rect(x, 838, 272, 58, WHITE, `stroke="${FRAME_DARK}" stroke-width="3" rx="10"`));
+      icon(ctx, sign, x + 14, 853, 28, INK);
+      text(ctx, label, { x: x + 50, y: 852, width: 120, size: 21, fill: INK_MUTED, serif: true });
+      text(ctx, value === undefined ? '—' : `${value} of 10`, { x: x + 150, y: 847, width: 108, size: 29, minSize: 20, weight: 700, align: 'end', serif: true });
     };
-    cell(84, 'Power', stats.power);
-    cell(382, 'Toughness', stats.toughness);
+    cell(96, 'sword', 'Power', stats.power);
+    cell(382, 'shield', 'Toughness', stats.toughness);
   }
-  // White on the near-black border.
-  text(ctx, 'card.eurth.org', { x: 40, y: 1012, width: 300, size: 17, fill: WHITE, serif: true });
-  text(ctx, [ctx.continentName, collected(ctx.data)].filter(Boolean).join(' · '), { x: 350, y: 1012, width: 360, size: 17, fill: WHITE, align: 'end', serif: true });
+  arcaneFoot(ctx, frame, [ctx.continentName, collected(ctx.data)].filter(Boolean).join(' · '));
   goldEdge(ctx, 6, 30);
 }
 
@@ -696,20 +861,417 @@ function trumpsFront(ctx: Ctx): void {
 /** The facts the fronts already carry as power stats. */
 const ON_FRONT: readonly FactId[] = ['population', 'gdp', 'area', 'forces', 'lifeExpectancy', 'gdpPerPerson', 'density', 'gdpGrowth'];
 
+// ---------------------------------------------------------------------------------------------
+// Three directions for the numbers style, to choose from and build on (Stijn, 23 December
+// 2026). Each has its own front and its own back; none is in the tool yet (DeckOptions.variant).
+//   1  Gauges: a dark card, each number with a ten-step gauge; the back in three tiles.
+//   2  Retro: a white card with a sunburst, medallions and rating discs; the back leads with
+//      the nation's best card and "Did you know?".
+//   3  Radar: an overall score, six tiles, and on the back a six-sided chart of its strengths.
+
+const ROW_ICONS: readonly IconName[] = ['people', 'land', 'coin', 'growth', 'sword', 'heart'];
+const ROW_SHORT: readonly string[] = ['People', 'Area', 'GDP', 'Per person', 'Forces', 'Life'];
+
+const starPoints = (cx: number, cy: number, outer: number, inner: number, points = 5): string =>
+  Array.from({ length: points * 2 }, (_, index) => {
+    const radius = index % 2 === 0 ? outer : inner;
+    const angle = (Math.PI / points) * index - Math.PI / 2;
+    return `${n(cx + radius * Math.cos(angle))},${n(cy + radius * Math.sin(angle))}`;
+  }).join(' ');
+
+/** A disc in the continent's colour with a symbol on it. */
+function medallion(ctx: Ctx, sign: IconName, cx: number, cy: number, r: number): void {
+  ctx.parts.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${ctx.tint}" stroke="${INK}" stroke-width="2.5"/>`);
+  icon(ctx, sign, cx - r * 0.6, cy - r * 0.6, r * 1.2, on(ctx.tint));
+}
+
+/** The parties as one bar, each with its share, and their names under it. */
+function seatBar(ctx: Ctx, x: number, y: number, w: number, legendColumns: number): number {
+  const seats = ctx.data.seats;
+  if (!seats) return 0;
+  const chart = seatChart(seats);
+  const total = chart.groups.reduce((sum, group) => sum + group.seats, 0) || 1;
+  const fills = chart.groups.map((group, index) => (group.unassigned ? WHITE : (group.colour ?? mix(INK, WHITE, 0.15 + (0.6 * index) / Math.max(1, chart.groups.length - 1)))));
+  let at = x;
+  for (const [index, group] of chart.groups.entries()) {
+    const wide = (group.seats / total) * w;
+    ctx.parts.push(`<rect x="${n(at)}" y="${n(y)}" width="${n(wide)}" height="34" fill="${escape(fills[index] ?? INK_MUTED)}" stroke="${INK}" stroke-width="1.5"/>`);
+    at += wide;
+  }
+  // The middle, where a majority starts.
+  ctx.parts.push(`<path d="M${n(x + w / 2)} ${n(y - 7)}v48" stroke="${INK}" stroke-width="2.5" stroke-dasharray="5 4"/>`);
+  const shown = chart.groups.slice(0, legendColumns * 3);
+  const column = w / legendColumns;
+  shown.forEach((group, index) => {
+    const lx = x + (index % legendColumns) * column;
+    const ly = y + 50 + Math.floor(index / legendColumns) * 30;
+    ctx.parts.push(`<rect x="${n(lx)}" y="${n(ly + 5)}" width="18" height="18" rx="3" fill="${escape(fills[index] ?? INK_MUTED)}" stroke="${INK}" stroke-width="1"/>`);
+    text(ctx, `${group.name} ${group.seats}`, { x: lx + 26, y: ly, width: column - 34, size: 19, minSize: 14 });
+  });
+  return 50 + Math.ceil(shown.length / legendColumns) * 30;
+}
+
+/** The hemicycle of seats, drawn into a box, with nothing beside it. */
+function hemicycle(ctx: Ctx, x: number, y: number, width: number): number {
+  const seats = ctx.data.seats;
+  if (!seats) return 0;
+  const chart = seatChart(seats);
+  const r = chart.radius * width;
+  const fills = chart.groups.map((group, index) => (group.unassigned ? WHITE : (group.colour ?? mix(INK, WHITE, 0.15 + (0.6 * index) / Math.max(1, chart.groups.length - 1)))));
+  const dots = chart.dots.map((dot) => `<circle cx="${n(x + dot.x * width)}" cy="${n(y + dot.y * width)}" r="${n(r * 0.86)}" fill="${escape(fills[dot.group] ?? INK_MUTED)}"/>`).join('');
+  ctx.parts.push(`<g stroke="${INK}" stroke-width="${n(Math.max(0.6, r * 0.14))}">${dots}</g>`);
+  return width * chart.aspect;
+}
+
+const EMPTY_BACK = 'The back fills from the profile: seats, history and the other facts.';
+const restFacts = (data: CardData) => facts(data).filter((fact) => !ON_FRONT.includes(fact.id));
+const bestRow = (data: CardData) => {
+  const rows = trumpRows(data);
+  const best = Math.max(0, ...rows.map((row) => row.rating ?? 0));
+  return best > 0 ? rows.find((row) => row.rating === best) : undefined;
+};
+
+// --- 1. Gauges -------------------------------------------------------------------------------
+
+function gaugesChrome(ctx: Ctx): void {
+  ctx.parts.push(
+    rect(0, 0, DECK_WIDTH, DECK_HEIGHT, ctx.tint, 'rx="30"'),
+    `<rect x="7" y="7" width="${DECK_WIDTH - 14}" height="${DECK_HEIGHT - 14}" rx="24" fill="none" stroke="${INK}" stroke-opacity="0.35" stroke-width="2"/>`,
+    rect(20, 20, 710, 1010, FRAME_DARK, `rx="14" stroke="${PAPER}" stroke-width="2"`),
+  );
+  if (ctx.badge) {
+    ctx.parts.push(rect(40, 38, 84, 64, WHITE, `stroke="${ctx.edge}" stroke-width="5" rx="8"`));
+    text(ctx, ctx.badge, { x: 40, y: 46, width: 84, size: 38, weight: 700, align: 'middle' });
+  }
+  const x = ctx.badge ? 142 : 44;
+  text(ctx, displayName(ctx.data), { x, y: 44, width: 706 - x, size: 42, minSize: 24, weight: 700, fill: WHITE });
+  text(ctx, 'card.eurth.org', { x: 44, y: 996, width: 662, size: 16, fill: WHITE, align: 'end' });
+}
+
+function gaugesFront(ctx: Ctx): void {
+  gaugesChrome(ctx);
+  pictureWindow(ctx, 44, 118, 662, 270, PAPER, 3);
+  const line = [ctx.continentName, ctx.data.government].filter(Boolean).join(' · ');
+  text(ctx, line || 'A nation of Eurth', { x: 44, y: 398, width: 560, size: 20, minSize: 15, fill: WHITE });
+  text(ctx, collected(ctx.data), { x: 610, y: 398, width: 96, size: 19, fill: WHITE, align: 'end', mono: true });
+  const rows = trumpRows(ctx.data);
+  const best = Math.max(0, ...rows.map((row) => row.rating ?? 0));
+  rows.forEach((row, index) => {
+    const y = 436 + index * 91;
+    ctx.parts.push(rect(44, y, 662, 82, ctx.panel, `rx="12" stroke="${ctx.edge}" stroke-width="2.5"`));
+    medallion(ctx, ROW_ICONS[index] ?? 'spark', 88, y + 41, 27);
+    text(ctx, row.label, { x: 130, y: y + 8, width: 250, size: 23, fill: INK_MUTED });
+    if (best > 0 && row.rating === best) ctx.parts.push(`<polygon points="${starPoints(410, y + 23, 13, 5.4)}" fill="${INK}"/>`);
+    text(ctx, row.value, { x: 430, y: y + 5, width: 262, size: 33, minSize: 21, weight: 700, align: 'end' });
+    // The gauge: ten steps, as many filled as the number rates on its fixed band.
+    for (let step = 0; step < 10; step++) {
+      const filled = step < (row.rating ?? 0);
+      ctx.parts.push(rect(130 + step * 56.6, y + 52, 50, 16, filled ? ctx.edge : WHITE, `rx="4" stroke="${INK}" stroke-width="1.5"`));
+    }
+  });
+  if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 44, y: 992, width: 480, size: 18, minSize: 14, italic: true, fill: WHITE });
+  goldEdge(ctx, 8, 26);
+}
+
+function gaugesBack(ctx: Ctx): void {
+  gaugesChrome(ctx);
+  const { data, edge, panel } = ctx;
+  const tile = (y: number, h: number, sign: IconName, label: string): void => {
+    ctx.parts.push(rect(44, y, 662, h, panel, `rx="14" stroke="${edge}" stroke-width="2.5"`), `<path d="M44 ${y + 46}H706" stroke="${edge}" stroke-width="2"/>`);
+    medallion(ctx, sign, 76, y + 23, 17);
+    text(ctx, label.toUpperCase(), { x: 104, y: y + 11, width: 580, size: 20, weight: 700, fill: INK_MUTED, tracking: 0.06 });
+  };
+  // Seats: the hemicycle large, its parties beside it.
+  let y = 118;
+  if (data.seats) {
+    const chart = seatChart(data.seats);
+    tile(y, 300, 'assembly', data.seats.chamber ?? 'Seats');
+    const width = Math.min(360, 200 / chart.aspect);
+    hemicycle(ctx, 66, y + 62, width);
+    let ly = y + 60;
+    for (const [index, group] of chart.groups.slice(0, 6).entries()) {
+      const fill = group.unassigned ? WHITE : (group.colour ?? mix(INK, WHITE, 0.15 + (0.6 * index) / Math.max(1, chart.groups.length - 1)));
+      ctx.parts.push(`<rect x="${n(86 + width)}" y="${n(ly + 5)}" width="20" height="20" rx="3" fill="${escape(fill)}" stroke="${INK}" stroke-width="1"/>`);
+      text(ctx, `${group.name} ${group.seats}`, { x: 114 + width, y: ly, width: 574 - width, size: 20, minSize: 14 });
+      ly += 32;
+    }
+    text(ctx, seatCaption(data.seats, chart), { x: 66, y: y + 264, width: 620, size: 18, fill: INK_MUTED });
+    y += 314;
+  }
+  // History: a line from left to right, a year on each stop.
+  const events = data.timeline?.events.slice(0, 4) ?? [];
+  if (events.length) {
+    tile(y, 256, 'history', data.timeline?.title ?? 'History');
+    const column = 622 / events.length;
+    ctx.parts.push(`<path d="M66 ${y + 86}H686" stroke="${INK}" stroke-width="3"/>`);
+    events.forEach((event, index) => {
+      const x = 66 + index * column;
+      ctx.parts.push(rect(x, y + 68, 92, 36, FRAME_DARK, 'rx="18"'));
+      text(ctx, String(event.year), { x, y: y + 73, width: 92, size: 21, weight: 700, fill: WHITE, align: 'middle', mono: true });
+      text(ctx, event.title, { x, y: y + 116, width: column - 14, size: 19, maxLines: 5, lineHeight: 1.22 });
+    });
+    y += 270;
+  }
+  // Facts: two to a row.
+  const rest = restFacts(data).slice(0, 6);
+  if (rest.length && y < 800) {
+    const rowsOf = Math.min(Math.ceil(rest.length / 2), Math.floor((964 - y - 56) / 62));
+    tile(y, 56 + rowsOf * 62 + 6, 'facts', 'Facts');
+    rest.slice(0, rowsOf * 2).forEach((fact, index) => {
+      const x = 66 + (index % 2) * 316;
+      const fy = y + 58 + Math.floor(index / 2) * 62;
+      text(ctx, fact.label, { x, y: fy, width: 300, size: 17, fill: INK_MUTED });
+      text(ctx, fact.value, { x, y: fy + 22, width: 300, size: 22, minSize: 15, weight: 700 });
+    });
+  }
+  if (!data.seats && !events.length && !rest.length) {
+    ctx.parts.push(rect(44, 118, 662, 150, panel, `rx="14" stroke="${edge}" stroke-width="2.5"`));
+    text(ctx, EMPTY_BACK, { x: 70, y: 150, width: 610, size: 24, maxLines: 3, fill: INK_MUTED });
+  }
+  goldEdge(ctx, 8, 26);
+}
+
+// --- 2. Retro --------------------------------------------------------------------------------
+
+function retroChrome(ctx: Ctx, title: string): void {
+  ctx.parts.push(
+    rect(0, 0, DECK_WIDTH, DECK_HEIGHT, WHITE, `rx="30" stroke="${INK}" stroke-width="3"`),
+    rect(14, 14, 722, 1022, ctx.tint, `rx="20" stroke="${INK}" stroke-width="2.5"`),
+    rect(30, 30, 690, 990, WHITE, `rx="10" stroke="${INK}" stroke-width="2.5"`),
+    // A slanted band for the name, as on a pack from the toy shop.
+    `<path d="M30 40a10 10 0 0 1 10-10H720V112L30 140z" fill="${FRAME_DARK}"/>`,
+    `<path d="M30 140L720 112v14L30 154z" fill="${ctx.tint}" stroke="${INK}" stroke-width="2"/>`,
+  );
+  if (ctx.badge) {
+    ctx.parts.push(`<circle cx="672" cy="70" r="30" fill="${WHITE}" stroke="${ctx.edge}" stroke-width="5"/>`);
+    text(ctx, ctx.badge, { x: 642, y: 54, width: 60, size: 26, weight: 700, align: 'middle' });
+  }
+  text(ctx, title, { x: 50, y: 44, width: ctx.badge ? 576 : 650, size: 44, minSize: 24, weight: 700, fill: WHITE });
+  text(ctx, 'card.eurth.org', { x: 50, y: 990, width: 650, size: 16, fill: INK_MUTED, align: 'end' });
+}
+
+function retroFront(ctx: Ctx): void {
+  retroChrome(ctx, displayName(ctx.data));
+  // A sunburst behind the picture, in two pale tones of the continent's colour.
+  const rays: string[] = [];
+  for (let index = 0; index < 24; index += 2) {
+    const a = (index * Math.PI) / 12;
+    const b = ((index + 1) * Math.PI) / 12;
+    rays.push(`<polygon points="375,300 ${n(375 + 700 * Math.cos(a))},${n(300 + 700 * Math.sin(a))} ${n(375 + 700 * Math.cos(b))},${n(300 + 700 * Math.sin(b))}"/>`);
+  }
+  ctx.defs.push('<clipPath id="burst"><rect x="46" y="166" width="658" height="276" rx="8"/></clipPath>');
+  ctx.parts.push(rect(46, 166, 658, 276, ctx.stripe, `rx="8" stroke="${INK}" stroke-width="2.5"`), `<g clip-path="url(#burst)" fill="${ctx.panel}">${rays.join('')}</g>`);
+  pictureWindow(ctx, 96, 186, 558, 236, INK, 3);
+  const line = [ctx.continentName, ctx.data.government].filter(Boolean).join(' · ');
+  text(ctx, line || 'A nation of Eurth', { x: 50, y: 450, width: 560, size: 20, minSize: 15, fill: INK_MUTED });
+  text(ctx, `No. ${collected(ctx.data)}`, { x: 560, y: 450, width: 140, size: 19, fill: INK_MUTED, align: 'end', mono: true });
+
+  const rows = trumpRows(ctx.data);
+  const best = Math.max(0, ...rows.map((row) => row.rating ?? 0));
+  rows.forEach((row, index) => {
+    const y = 486 + index * 76;
+    ctx.parts.push(`<path d="M84 ${y}H694a10 10 0 0 1 10 10v44a10 10 0 0 1-10 10H84z" fill="${index % 2 === 0 ? ctx.panel : WHITE}" stroke="${INK}" stroke-width="2"/>`);
+    medallion(ctx, ROW_ICONS[index] ?? 'spark', 78, y + 32, 34);
+    text(ctx, row.label.toUpperCase(), { x: 126, y: y + 19, width: 260, size: 21, weight: 700, tracking: 0.05 });
+    text(ctx, row.value, { x: 372, y: y + 10, width: 250, size: 33, minSize: 20, weight: 700, align: 'end' });
+    // The rating in a disc: how the number stands on its fixed band, out of ten.
+    const top = best > 0 && row.rating === best;
+    ctx.parts.push(`<circle cx="664" cy="${y + 32}" r="23" fill="${top ? ctx.gold : FRAME_DARK}" stroke="${INK}" stroke-width="2"/>`);
+    text(ctx, row.rating === undefined ? '—' : String(row.rating), { x: 641, y: y + 15, width: 46, size: 25, weight: 700, fill: top ? INK : WHITE, align: 'middle' });
+  });
+  if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 50, y: 952, width: 650, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
+  goldEdge(ctx, 8, 26);
+}
+
+function retroBack(ctx: Ctx): void {
+  const { data, edge, panel } = ctx;
+  retroChrome(ctx, 'Top facts');
+  text(ctx, displayName(data), { x: 50, y: 166, width: 650, size: 30, minSize: 20, weight: 700 });
+  let y = 214;
+  // The best card in its hand, in a starburst.
+  const best = bestRow(data);
+  if (best) {
+    ctx.parts.push(rect(46, y, 658, 128, panel, `rx="12" stroke="${INK}" stroke-width="2.5"`), `<polygon points="${starPoints(120, y + 64, 60, 44, 12)}" fill="${ctx.gold}" stroke="${INK}" stroke-width="2.5"/>`);
+    text(ctx, String(best.rating), { x: 80, y: y + 34, width: 80, size: 46, weight: 700, align: 'middle' });
+    text(ctx, 'BEST CARD TO PLAY', { x: 200, y: y + 16, width: 480, size: 18, weight: 700, fill: INK_MUTED, tracking: 0.08 });
+    text(ctx, best.label, { x: 200, y: y + 40, width: 480, size: 34, weight: 700 });
+    text(ctx, best.value, { x: 200, y: y + 82, width: 480, size: 26, fill: INK_MUTED });
+    y += 144;
+  }
+  // "Did you know?": the facts as short lines.
+  const rest = restFacts(data).slice(0, 4);
+  if (rest.length) {
+    const h = 58 + rest.length * 36;
+    ctx.parts.push(rect(46, y, 658, h, WHITE, `rx="12" stroke="${INK}" stroke-width="2.5"`), `<path d="M46 ${y + 12}a12 12 0 0 1 12-12H330l-22 44H46z" fill="${FRAME_DARK}"/>`);
+    text(ctx, 'DID YOU KNOW?', { x: 64, y: y + 9, width: 240, size: 22, weight: 700, fill: WHITE, tracking: 0.05 });
+    rest.forEach((fact, index) => {
+      const fy = y + 56 + index * 36;
+      ctx.parts.push(`<polygon points="${starPoints(72, fy + 14, 9, 4)}" fill="${edge}"/>`);
+      text(ctx, `${fact.label}: `, { x: 92, y: fy, width: 190, size: 21, fill: INK_MUTED });
+      text(ctx, fact.value, { x: 280, y: fy, width: 406, size: 21, weight: 700 });
+    });
+    y += h + 16;
+  }
+  // The years, down a line, each on a flag.
+  const events = data.timeline?.events ?? [];
+  const room = data.seats ? 800 : 960;
+  if (events.length && y < room - 80) {
+    ctx.parts.push(`<path d="M96 ${y + 6}V${Math.min(room, y + events.length * 44)}" stroke="${INK}" stroke-width="3"/>`);
+    for (const event of events) {
+      if (y > room - 40) break;
+      ctx.parts.push(`<path d="M50 ${y}h92l14 16-14 16H50z" fill="${ctx.tint}" stroke="${INK}" stroke-width="2"/>`);
+      text(ctx, String(event.year), { x: 50, y: y + 4, width: 92, size: 20, weight: 700, fill: on(ctx.tint), align: 'middle', mono: true });
+      text(ctx, event.title, { x: 172, y: y + 3, width: 528, size: 21 });
+      y += 44;
+    }
+    y += 10;
+  }
+  if (data.seats) {
+    const from = Math.max(y, 812);
+    text(ctx, (data.seats.chamber ?? 'Seats').toUpperCase(), { x: 50, y: from, width: 650, size: 18, weight: 700, fill: INK_MUTED, tracking: 0.08 });
+    seatBar(ctx, 50, from + 30, 650, 3);
+  }
+  if (!best && !rest.length && !events.length && !data.seats) text(ctx, EMPTY_BACK, { x: 50, y: 230, width: 640, size: 24, maxLines: 3, fill: INK_MUTED });
+  goldEdge(ctx, 8, 26);
+}
+
+// --- 3. Radar --------------------------------------------------------------------------------
+
+function radarChrome(ctx: Ctx): void {
+  gradient(ctx, 'sky', [
+    [0, mix(ctx.tint, WHITE, 0.25)],
+    [1, mix(ctx.tint, INK, 0.35)],
+  ], true);
+  ctx.parts.push(
+    rect(0, 0, DECK_WIDTH, DECK_HEIGHT, 'url(#sky)', `rx="30" stroke="${INK}" stroke-width="3"`),
+    rect(22, 22, 706, 1006, ctx.panel, `rx="16" stroke="${INK}" stroke-width="2.5"`),
+    `<rect x="28" y="28" width="694" height="994" rx="11" fill="none" stroke="${WHITE}" stroke-opacity="0.8" stroke-width="2"/>`,
+  );
+  text(ctx, 'card.eurth.org', { x: 44, y: 992, width: 662, size: 16, fill: INK_MUTED, align: 'end' });
+}
+
+/** The overall score: every rating the card has, averaged, out of a hundred. */
+function overall(data: CardData): number | undefined {
+  const known = trumpRows(data).map((row) => row.rating).filter((rating): rating is number => rating !== undefined);
+  return known.length ? Math.round((known.reduce((a, b) => a + b, 0) / known.length) * 10) : undefined;
+}
+
+/** The score in a shield. */
+function scoreShield(ctx: Ctx, cx: number, top: number, score: number | undefined): void {
+  ctx.parts.push(
+    `<path d="M${cx - 52} ${top}H${cx + 52}V${top + 62}c0 30-22 48-52 60-30-12-52-30-52-60z" fill="${FRAME_DARK}" stroke="${ctx.gold}" stroke-width="4"/>`,
+  );
+  text(ctx, score === undefined ? '—' : String(score), { x: cx - 50, y: top + 8, width: 100, size: 56, weight: 700, fill: WHITE, align: 'middle' });
+  text(ctx, 'OVERALL', { x: cx - 50, y: top + 72, width: 100, size: 15, weight: 700, fill: WHITE, align: 'middle', tracking: 0.08 });
+}
+
+function radarFront(ctx: Ctx): void {
+  radarChrome(ctx);
+  scoreShield(ctx, 104, 44, overall(ctx.data));
+  if (ctx.badge) badge(ctx, 676, 76, 28);
+  text(ctx, displayName(ctx.data), { x: 176, y: 48, width: ctx.badge ? 460 : 520, size: 40, minSize: 22, weight: 700 });
+  const line = [ctx.continentName, ctx.data.government].filter(Boolean).join(' · ');
+  text(ctx, line || 'A nation of Eurth', { x: 176, y: 100, width: 520, size: 20, minSize: 14, fill: INK_MUTED, maxLines: 2 });
+  pictureWindow(ctx, 44, 178, 662, 300, INK, 3);
+  // Six tiles, three to a row.
+  const rows = trumpRows(ctx.data);
+  const best = Math.max(0, ...rows.map((row) => row.rating ?? 0));
+  rows.forEach((row, index) => {
+    const x = 44 + (index % 3) * 224;
+    const y = 498 + Math.floor(index / 3) * 216;
+    const top = best > 0 && row.rating === best;
+    ctx.parts.push(rect(x, y, 214, 204, WHITE, `rx="14" stroke="${top ? ctx.gold : ctx.edge}" stroke-width="${top ? 5 : 2.5}"`));
+    medallion(ctx, ROW_ICONS[index] ?? 'spark', x + 44, y + 44, 28);
+    text(ctx, row.rating === undefined ? '—' : String(row.rating), { x: x + 110, y: y + 16, width: 90, size: 52, weight: 700, align: 'end' });
+    text(ctx, row.label.toUpperCase(), { x: x + 14, y: y + 94, width: 186, size: 17, weight: 700, fill: INK_MUTED, tracking: 0.05 });
+    text(ctx, row.value, { x: x + 14, y: y + 122, width: 186, size: 28, minSize: 17, weight: 700 });
+    for (let step = 0; step < 10; step++) {
+      ctx.parts.push(rect(x + 14 + step * 18.8, y + 174, 15, 12, step < (row.rating ?? 0) ? ctx.edge : WHITE, `rx="3" stroke="${INK}" stroke-width="1.2"`));
+    }
+  });
+  if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 44, y: 944, width: 662, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
+  text(ctx, collected(ctx.data), { x: 44, y: 992, width: 120, size: 16, fill: INK_MUTED, mono: true });
+  goldEdge(ctx, 8, 26);
+}
+
+function radarBack(ctx: Ctx): void {
+  const { data, edge } = ctx;
+  radarChrome(ctx);
+  if (ctx.badge) badge(ctx, 676, 70, 26);
+  text(ctx, displayName(data), { x: 48, y: 44, width: ctx.badge ? 580 : 650, size: 36, minSize: 22, weight: 700 });
+  // The six strengths on a six-sided chart: the further out, the stronger.
+  const rows = trumpRows(data);
+  const cx = 440;
+  const cy = 338;
+  const reach = 164;
+  const at = (index: number, share: number): [number, number] => {
+    const angle = (Math.PI / 3) * index - Math.PI / 2;
+    return [cx + reach * share * Math.cos(angle), cy + reach * share * Math.sin(angle)];
+  };
+  const ring = (share: number): string => rows.map((_, index) => at(index, share).map(n).join(',')).join(' ');
+  ctx.parts.push(rect(44, 104, 662, 446, WHITE, `rx="14" stroke="${edge}" stroke-width="2.5"`));
+  for (const share of [1, 0.75, 0.5, 0.25]) ctx.parts.push(`<polygon points="${ring(share)}" fill="${share === 1 ? ctx.stripe : 'none'}" stroke="${INK_MUTED}" stroke-width="${share === 1 ? 2 : 1}"/>`);
+  rows.forEach((_, index) => {
+    const [x, y] = at(index, 1);
+    ctx.parts.push(`<path d="M${cx} ${cy}L${n(x)} ${n(y)}" stroke="${INK_MUTED}" stroke-width="1"/>`);
+  });
+  const shape = rows.map((row, index) => at(index, (row.rating ?? 0) / 10).map(n).join(',')).join(' ');
+  ctx.parts.push(`<polygon points="${shape}" fill="${ctx.tint}" fill-opacity="0.55" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`);
+  rows.forEach((row, index) => {
+    const [px, py] = at(index, (row.rating ?? 0) / 10);
+    ctx.parts.push(`<circle cx="${n(px)}" cy="${n(py)}" r="6" fill="${WHITE}" stroke="${INK}" stroke-width="2.5"/>`);
+    const [lx, ly] = at(index, 1.2);
+    const side = index === 0 || index === 3 ? 'middle' : index < 3 ? 'start' : 'end';
+    const x = side === 'middle' ? lx - 110 : side === 'start' ? lx - 6 : lx - 214;
+    const y = index === 0 ? ly - 18 : index === 3 ? ly - 14 : ly - 22;
+    text(ctx, `${ROW_SHORT[index]} ${row.rating ?? '—'}`, { x, y, width: 220, size: 20, weight: 700, align: side });
+  });
+  scoreShield(ctx, 116, 268, overall(data));
+
+  let y = 568;
+  const half = (x: number, sign: IconName, label: string): void => {
+    medallion(ctx, sign, x + 16, y + 16, 16);
+    text(ctx, label.toUpperCase(), { x: x + 42, y: y + 4, width: 270, size: 18, weight: 700, fill: INK_MUTED, tracking: 0.06 });
+  };
+  if (data.seats) {
+    half(48, 'assembly', data.seats.chamber ?? 'Seats');
+    y += 44;
+    y += seatBar(ctx, 48, y, 654, 3) + 10;
+  }
+  const events = data.timeline?.events ?? [];
+  if (events.length && y < 900) {
+    half(48, 'history', data.timeline?.title ?? 'History');
+    y += 42;
+    for (const event of events) {
+      if (y > 950) break;
+      text(ctx, String(event.year), { x: 48, y, width: 80, size: 20, weight: 700, mono: true });
+      text(ctx, event.title, { x: 132, y, width: 570, size: 20 });
+      y += 30;
+    }
+  }
+  goldEdge(ctx, 8, 26);
+}
+
+/** One of the three directions, by number. */
+function trumpsVariant(ctx: Ctx, variant: 1 | 2 | 3, side: 'front' | 'back'): void {
+  const draw = { 1: [gaugesFront, gaugesBack], 2: [retroFront, retroBack], 3: [radarFront, radarBack] } as const;
+  draw[variant][side === 'front' ? 0 : 1](ctx);
+}
+
 function back(ctx: Ctx, style: StyleId): void {
   const { edge, data } = ctx;
   const serif = style === 'arcane';
   let y: number;
   let bottom: number;
   if (style === 'arcane') {
-    arcaneChrome(ctx);
-    parchment(ctx, 46, 46, 658, 940, 10);
-    text(ctx, 'card.eurth.org', { x: 40, y: 1012, width: 300, size: 17, fill: WHITE, serif: true });
-    if (ctx.continentName) text(ctx, ctx.continentName, { x: 350, y: 1012, width: 360, size: 17, fill: WHITE, align: 'end', serif: true });
-    badge(ctx, 660, 92, 26, true);
-    text(ctx, displayName(data), { x: 70, y: 66, width: 540, size: 38, minSize: 24, weight: 700, serif: true });
-    y = 132;
-    bottom = 960;
+    const frame = arcaneChrome(ctx);
+    parchment(ctx, frame.box, 46, 46, 658, 940);
+    if (frame.rivets) rivets(ctx, 46, 46, 658, 940, 16);
+    arcaneFoot(ctx, frame, ctx.continentName ?? '');
+    badge(ctx, 648, 96, 26, true);
+    text(ctx, displayName(data), { x: 84, y: 70, width: 520, size: 38, minSize: 24, weight: 700, serif: true });
+    y = 140;
+    bottom = 950;
   } else if (style === 'holo') {
     holoChrome(ctx);
     plate(ctx, 38, 36, 674, 976, 18);
@@ -725,15 +1287,16 @@ function back(ctx: Ctx, style: StyleId): void {
     bottom = 964;
   }
 
-  const heading = (label: string): void => {
+  const heading = (label: string, sign: IconName): void => {
     ctx.parts.push(`<line x1="60" y1="${n(y)}" x2="690" y2="${n(y)}" stroke="${edge}" stroke-width="3"/>`);
-    text(ctx, label, { x: 60, y: y + 10, width: 630, size: 20, weight: 700, fill: INK_MUTED, serif, tracking: 0.06 });
+    icon(ctx, sign, 60, y + 11, 22, INK_MUTED);
+    text(ctx, label, { x: 90, y: y + 10, width: 600, size: 20, weight: 700, fill: INK_MUTED, serif, tracking: 0.06 });
     y += 46;
   };
 
   if (data.seats) {
     const chart = seatChart(data.seats);
-    heading((data.seats.chamber ?? 'Seats').toUpperCase());
+    heading((data.seats.chamber ?? 'Seats').toUpperCase(), 'assembly');
     const width = Math.min(430, 205 / chart.aspect);
     const x0 = 60;
     const r = chart.radius * width;
@@ -754,7 +1317,7 @@ function back(ctx: Ctx, style: StyleId): void {
   }
 
   if (data.timeline?.events.length && y < bottom - 160) {
-    heading((data.timeline.title ?? 'History').toUpperCase());
+    heading((data.timeline.title ?? 'History').toUpperCase(), 'history');
     for (const event of data.timeline.events) {
       if (y > bottom - 120) break;
       text(ctx, String(event.year), { x: 60, y, width: 96, size: 22, weight: 700, mono: true });
@@ -765,7 +1328,7 @@ function back(ctx: Ctx, style: StyleId): void {
 
   const rest = facts(data).filter((fact) => !ON_FRONT.includes(fact.id));
   if (rest.length && y < bottom - 80) {
-    heading('FACTS');
+    heading('FACTS', 'facts');
     for (const fact of rest) {
       if (y > bottom - 40) break;
       text(ctx, fact.label, { x: 60, y, width: 230, size: 21, fill: INK_MUTED, serif });
@@ -803,7 +1366,8 @@ export function renderDeck(data: CardData, options: DeckOptions): DeckCard {
     placed: [],
   };
   const label = `${name}, ${options.side} of a ${options.style} card${continent ? `, ${continent.name}` : ''}`;
-  if (options.side === 'back') back(ctx, options.style);
+  if (options.style === 'trumps' && options.variant) trumpsVariant(ctx, options.variant, options.side);
+  else if (options.side === 'back') back(ctx, options.style);
   else if (options.style === 'holo') holoFront(ctx);
   else if (options.style === 'arcane') arcaneFront(ctx);
   else trumpsFront(ctx);

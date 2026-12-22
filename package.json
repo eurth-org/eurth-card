@@ -20,6 +20,7 @@
     "deploy": "npm run build && wrangler deploy",
     "sheet": "node --experimental-strip-types --no-warnings tools/contact-sheet.ts",
     "deck": "node --experimental-strip-types --no-warnings tools/deck-sheet.ts",
+    "trumps": "node --experimental-strip-types --no-warnings tools/trumps-sheet.ts",
     "exports": "node tools/check-exports.mjs"
   },
   "dependencies": {

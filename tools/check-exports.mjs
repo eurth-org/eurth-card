@@ -221,9 +221,25 @@ try {
 
   // 7. The game styles: each tilts on a real button, turns over by keyboard, and downloads
   // either side at 1500 x 2100; the link brings the style and the continent back.
+  // They wait behind one question first: a wrong answer gets a joke, the right one opens them.
+  if (await fifth.locator('input[name="style"][value="holo"]').count()) fail('the game styles should be locked at first');
+  await fifth.getByRole('button', { name: 'Locked' }).click();
+  await fifth.locator('#gate-answer').fill('Somewhere else');
+  await fifth.keyboard.press('Enter');
+  if (!(await fifth.locator('#gate-reply').textContent())?.includes('Try again')) fail('a wrong answer at the gate should ask to try again');
+  if (await fifth.locator('input[name="style"][value="holo"]').count()) fail('a wrong answer should leave the game styles locked');
+  await fifth.locator('#gate-answer').fill(' eurth ');
+  await fifth.keyboard.press('Enter');
+  await fifth.locator('input[name="style"][value="holo"]').waitFor({ state: 'attached', timeout: 5000 }).catch(() => fail('"Eurth" should open the game styles'));
   for (const style of ['holo', 'arcane', 'trumps']) {
     await fifth.locator(`input[name="style"][value="${style}"]`).check({ force: true });
     await fifth.locator('#continent').selectOption('EU');
+    // Each style arrives wrapped; the wrapper opens by keyboard, and the card is under it.
+    const wrapper = fifth.locator('button.pack');
+    await wrapper.waitFor({ timeout: 5000 }).catch(() => fail(`${style}: the card should arrive wrapped`));
+    await wrapper.focus();
+    await fifth.keyboard.press('Enter');
+    await wrapper.waitFor({ state: 'detached', timeout: 5000 }).catch(() => fail(`${style}: the wrapper should open`));
     const game = fifth.locator('button.game');
     await game.waitFor({ timeout: 5000 }).catch(() => fail(`${style}: no game card on the table`));
     if ((await game.getAttribute('aria-pressed')) !== 'false') fail(`${style}: a card should start face up`);
@@ -249,7 +265,7 @@ try {
   if (!(await sixth.locator('input[name="style"][value="trumps"]').isChecked())) fail('a link should bring the card style back');
   if ((await sixth.locator('#continent').inputValue()) !== 'EU') fail('a link should bring the continent back');
   if (!(await sixth.locator('#result-title').textContent())?.includes('Typedland')) fail('a link should bring the typed name back');
-  console.log('The three game styles: each turns over by keyboard, downloads its side at 1500 x 2100, and comes back from its link with its continent.');
+  console.log('The three game styles: locked until the question is answered, each unwrapped and turned over by keyboard; each downloads its side at 1500 x 2100, and comes back from its link with its continent.');
   await sixth.close();
   await fifth.close();
 

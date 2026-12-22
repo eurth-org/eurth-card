@@ -14,7 +14,7 @@
    *     eurth.config.mjs or the list of tools.
    */
   import { faMarkdown, faWikipediaW } from '@fortawesome/free-brands-svg-icons';
-  import { faCheck, faCircleCheck, faEraser, faFileCode, faFileExport, faFloppyDisk, faFolderOpen, faIdCard, faImage, faLandmark, faLeaf, faListCheck, faPenToSquare, faRotate, faRotateLeft, faShareNodes, faSliders, faXmark } from '@fortawesome/free-solid-svg-icons';
+  import { faCheck, faCircleCheck, faEraser, faFileCode, faFileExport, faFloppyDisk, faFolderOpen, faIdCard, faImage, faLandmark, faLeaf, faListCheck, faLock, faPenToSquare, faRotate, faRotateLeft, faShareNodes, faSliders, faXmark } from '@fortawesome/free-solid-svg-icons';
   import { createProfile, downloadProfile, getSection, pickProfile, profileDrop, setSection, type EurthProfile, type ProfileError } from '@eurth/profile';
   import { calm, download, fileSlug, markdownText, pictureFilename, playTones, toast } from '@eurth/style';
   import ExportPanel, { type ExportFormat } from '@eurth/style/components/ExportPanel.svelte';
@@ -24,7 +24,7 @@
   import ShareButtons from '@eurth/style/components/ShareButtons.svelte';
   import { lineDownloadOutline } from '@eurth/style/line';
   import { onMount, untrack } from 'svelte';
-  import { CONTINENTS, STYLES, type CardStyle, type ContinentId } from '../card/deck.ts';
+  import { CONTINENTS, NO_CONTINENT_COLOUR, STYLES, type CardStyle, type ContinentId } from '../card/deck.ts';
   import { renderDeck, type DeckOptions } from '../card/deck-render.ts';
   import { describe, summary, title } from '../card/describe.ts';
   import { EDIT_GROUPS, hasEdits, identityOf, identityWith, profileWith, shown, typedSections, unread, withEdits, type Edits, type FormField } from '../card/edit.ts';
@@ -41,6 +41,7 @@
   import type { Measure } from '../card/text.ts';
   import { browserMeasure } from './measure.ts';
   import GameCard from './GameCard.svelte';
+  import { holoMasks } from './holo.ts';
   import { cardPicture, deckPicture, lonePicture, type PictureType } from './picture.ts';
   import { pictureFromFile } from './upload.ts';
 
@@ -81,6 +82,21 @@
   let continent = $state<ContinentId | ''>('');
   let pattern = $state<number | undefined>(undefined);
   let turned = $state(false);
+  // A game card arrives wrapped (a pack, a booster or a box): once for each card dealt, in
+  // each style. This lists the styles whose wrapper has been opened for the card on the table.
+  let opened = $state<string[]>([]);
+  const sealed = $derived(!opened.includes(style));
+  // The three game styles wait behind a question (see ask): only its answer opens them. Nothing
+  // is kept, so they are locked again on the next visit; a link to a game card opens them too.
+  let unlocked = $state(false);
+  let gate = $state<HTMLDialogElement>();
+  let guess = $state('');
+  let reply = $state('');
+  // On a phone the card scrolls away while the visitor types. A small copy of it then waits in
+  // the corner, and a tap shows it large.
+  let stage = $state<HTMLElement>();
+  let away = $state(false);
+  let large = $state<HTMLDialogElement>();
 
   let ready = $state(false);
   let measure = $state.raw<Measure | undefined>(undefined);
@@ -112,7 +128,11 @@
   const deck = $derived<DeckOptions | null>(
     style === 'fact' ? null : { style, continent: continent || undefined, seed: pattern, side: 'front', sans: themes.light.sans, mono: themes.light.mono, gold: themes.light.gold, measure },
   );
-  const faces = $derived(deck ? { front: dataAddress(renderDeck(data, deck).svg), back: dataAddress(renderDeck(data, { ...deck, side: 'back' }).svg) } : null);
+  const drawn = $derived(deck ? { front: renderDeck(data, deck), back: renderDeck(data, { ...deck, side: 'back' }) } : null);
+  const faces = $derived(drawn ? { front: dataAddress(drawn.front.svg), back: dataAddress(drawn.back.svg) } : null);
+  // Where the foil style's light falls, and the arms it makes its hologram from.
+  const masks = $derived(drawn && style === 'holo' ? { front: holoMasks('front', drawn.front.pictures, data.arms), back: holoMasks('back', [], data.arms) } : undefined);
+  const tint = $derived(CONTINENTS.find((entry) => entry.id === continent)?.colour ?? NO_CONTINENT_COLOUR);
 
   // The link is made off to one side (compressing takes a moment) and the address bar follows.
   let link = $state.raw<CardLink>(untrack(() => ({ url: `${siteUrl}/`, length: siteUrl.length + 1, verdict: 'fine' })));
@@ -148,6 +168,7 @@
         layoutId = arrived.layout;
         theme = arrived.theme;
         style = arrived.style ?? 'fact';
+        if (style !== 'fact') unlocked = true;
         continent = arrived.continent ?? '';
         pattern = arrived.pattern;
         origin = 'link';
@@ -163,6 +184,7 @@
   function deal(card: CardData) {
     dealt++;
     turned = false;
+    opened = [];
     moving = !calm();
     if (moving) playTones([[196, 0, 0.03], [294, 0.3, 0.035]], { length: 0.09 });
     // The easter egg: a nation with every section filled.
@@ -209,6 +231,42 @@
     turned = false;
     origin = 'blank';
     toast('An empty card. Type a name to begin.');
+  }
+
+  $effect(() => {
+    if (!stage || typeof IntersectionObserver === 'undefined') return;
+    const watch = new IntersectionObserver((entries) => (away = !entries[0]?.isIntersecting));
+    watch.observe(stage);
+    return () => watch.disconnect();
+  });
+
+  // The gate before the game styles. It is a wink, not a lock: one question, one right answer.
+  function ask() {
+    guess = '';
+    reply = '';
+    gate?.showModal();
+  }
+
+  const WRONG = [
+    "Nice, I'll take a look. But that isn't the one. Try again?",
+    'Never heard of it, and I get around. Try again?',
+    "A fine place, I'm sure. Not the answer, though. Try again?",
+    'Close, if you squint at the map from very far away. Try again?',
+  ];
+  let misses = 0;
+
+  function answer(event: SubmitEvent) {
+    event.preventDefault();
+    const given = guess.trim().toLowerCase().replace(/[^a-z]/g, '');
+    if (!given) {
+      reply = 'Type a name first.';
+    } else if (given === 'eurth' || given === 'eurthorg') {
+      unlocked = true;
+      gate?.close();
+      toast('Welcome back to Eurth. Three more card styles are yours.');
+    } else {
+      reply = WRONG[misses++ % WRONG.length] ?? '';
+    }
   }
 
   // A flag or a coat of arms from a picture file.
@@ -611,14 +669,14 @@
   </div>
 
   <!-- The card itself. On a wide screen it stays in view beside the steps while they scroll. -->
-  <div class="stage">
+  <div class="stage" bind:this={stage}>
     <section class="eu-card" aria-labelledby="result-title">
       {#if game && faces}
         <h2 class="eu-card-title" id="result-title">
           <Icon icon={faIdCard} /> {name}: {game.name} card, the {turned ? 'back' : 'front'} <span class="eu-count">1500 × 2100</span>
         </h2>
         <div class="table game-table">
-          <GameCard front={faces.front} back={faces.back} style={game.id} {name} words={description} still={ready && calm()} bind:turned />
+          <GameCard front={faces.front} back={faces.back} style={game.id} {name} words={description} still={ready && calm()} {masks} {tint} bind:turned bind:sealed={() => sealed, (still) => { if (!still) opened = [...opened, style]; }} />
         </div>
       {:else}
         <h2 class="eu-card-title" id="result-title">
@@ -643,23 +701,44 @@
             <span class="eu-check"><Icon icon={faCheck} /></span>
             Fact card
           </label>
-          {#each STYLES as entry (entry.id)}
-            <label class="eu-pill" data-tip={entry.about} data-tip-side="top">
-              <input type="radio" name="style" value={entry.id} bind:group={style} />
-              <span class="eu-check"><Icon icon={faCheck} /></span>
-              {entry.name}
-            </label>
-          {/each}
+          {#if unlocked}
+            {#each STYLES as entry (entry.id)}
+              <label class="eu-pill" data-tip={entry.about} data-tip-side="top">
+                <input type="radio" name="style" value={entry.id} bind:group={style} />
+                <span class="eu-check"><Icon icon={faCheck} /></span>
+                {entry.name}
+              </label>
+            {/each}
+          {:else}
+            <button type="button" class="eu-btn" aria-haspopup="dialog" data-tip="Three more card styles, for those who know the answer." data-tip-side="top" onclick={ask}><Icon icon={faLock} /> Locked</button>
+          {/if}
         </div>
       </fieldset>
       {#if game}
         <div class="eu-row">
-          <button type="button" class="eu-btn" data-click="spin" onclick={() => (turned = !turned)}><Icon icon={faRotate} /> Turn it over</button>
+          <button type="button" class="eu-btn" data-click="spin" disabled={sealed && !(ready && calm())} onclick={() => (turned = !turned)}><Icon icon={faRotate} /> Turn it over</button>
           {#if style === 'arcane'}
             <button type="button" class="eu-btn" data-click="tumble" data-tip="Another natural pattern for the frame" data-tip-side="top" onclick={repattern}><Icon icon={faLeaf} /> New pattern</button>
           {/if}
         </div>
       {/if}
+
+      <dialog class="eu-dialog" bind:this={gate} aria-labelledby="gate-title">
+        <div class="eu-dialog-top">
+          <h2 id="gate-title"><Icon icon={faLock} /> Three more card styles</h2>
+          <button type="button" class="eu-btn eu-btn--quiet eu-btn--icon" aria-label="Close" onclick={() => gate?.close()}><Icon icon={faXmark} /></button>
+        </div>
+        <form class="eu-stack gate" onsubmit={answer}>
+          <div class="eu-field">
+            <label class="eu-label" for="gate-answer">Name a worldbuilding and roleplay writing community you know?</label>
+            <input class="eu-input" id="gate-answer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" bind:value={guess} aria-describedby="gate-reply" />
+            <p class="eu-help" id="gate-reply" role="status">{reply}</p>
+          </div>
+          <div class="eu-row">
+            <button type="submit" class="eu-btn eu-btn--primary">Answer</button>
+          </div>
+        </form>
+      </dialog>
 
       <details class="words">
         <summary>The card in words</summary>
@@ -667,6 +746,19 @@
       </details>
     </section>
   </div>
+  <!-- A phone only: the card in small, in the corner, once the card itself has scrolled away. -->
+  {#if away}
+    <button type="button" class="peek" aria-haspopup="dialog" aria-label={`Show ${name}'s card large`} onclick={() => large?.showModal()}>
+      <img src={faces ? (turned ? faces.back : faces.front) : picture} alt="" />
+    </button>
+  {/if}
+  <dialog class="eu-dialog look" bind:this={large} aria-label={`${name}'s card`}>
+    <div class="eu-dialog-top">
+      <h2><Icon icon={faIdCard} /> {name}</h2>
+      <button type="button" class="eu-btn eu-btn--quiet eu-btn--icon" aria-label="Close" onclick={() => large?.close()}><Icon icon={faXmark} /></button>
+    </div>
+    <img src={faces ? (turned ? faces.back : faces.front) : picture} alt={description} />
+  </dialog>
 </div>
 
 <style>
@@ -842,9 +934,52 @@
     margin: 0;
   }
 
+  /* The small copy of the card, for a phone (see below): out of the way on a wide screen. */
+  .peek {
+    display: none;
+  }
+
+  .look img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    max-height: 72dvh;
+    margin: var(--space-4) auto 0;
+    border-radius: var(--radius-sm);
+  }
+
   @media (max-width: 860px) {
     .card-tool {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* The compromise on a phone: the card is not pinned, but once it has scrolled away a small
+       copy of it waits in the corner, always up to date; a tap shows it large. It covers a
+       thumb's width of the page and no field. */
+    .peek {
+      position: fixed;
+      right: var(--space-3);
+      bottom: var(--space-3);
+      z-index: 40;
+      display: block;
+      width: 4.5rem;
+      padding: 3px;
+      border: 2px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      cursor: pointer;
+    }
+
+    .peek img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+
+    .peek:focus-visible {
+      outline: 3px solid var(--focus-ring);
+      outline-offset: 2px;
     }
 
     /* On a phone the card comes first and scrolls away with the page: pinned, it would cover
