@@ -215,8 +215,18 @@
 
   .sign {
     display: inline-flex;
+    flex: none;
     color: var(--swatch);
     font-size: 1.15em;
+  }
+
+  /* Every icon gets the same box, so the names line up, and a width of its own. Without one
+     Safari gives the icon no width at all: the kit keeps a picture inside its parent
+     (max-width: 100%), and this parent is only as wide as the icon. */
+  .sign :global(svg) {
+    width: 1.25em;
+    max-width: none;
+    height: 1em;
   }
 
   /* The icons give a little nudge under the pointer. */

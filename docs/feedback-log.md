@@ -31,3 +31,7 @@ Every numbered point from the reviews, and the release that did it. The releases
 | 25 | Magic: "two crossed swords would be better", "do a half-half [shield]", "the name is listed twice … move the 120 into the central empty area of the horseshoe", "Facts layout looks boring. Why so much empty space?" (Stijn, 23 December 2026) | branch `card-styles`, not released |
 | 26 | Top Trumps: "Icon for population looks like a dog's paw", "why not just use A$", "Very bad contrast on the biggest numbers" (Stijn, 23 December 2026) | branch `card-styles`, not released |
 | 27 | "Once someone has selected a continent, any denomination should always show A$, just as a reminder and to teach people" (Stijn, 23 December 2026) | branch `card-styles`, not released |
+| 28 | "Nav icons missing" on an iPhone (Stijn, 23 December 2026): Safari gave the steps' icons no width; each now has its own | branch `card-styles`, not released |
+| 29 | "Weird sub header placement and styling" (Stijn, 23 December 2026): groups of fields under a rule and a small heading in capitals | branch `card-styles`, not released |
+| 30 | "Weird text alignment" in In the profile (Stijn, 23 December 2026): three columns, the last set right and never broken | branch `card-styles`, not released |
+| 31 | "Impossibly tiny preview" (Stijn, 23 December 2026): the corner copy of the card on a phone is under half the screen wide | branch `card-styles`, not released |

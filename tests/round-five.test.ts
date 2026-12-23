@@ -134,3 +134,16 @@ describe("where the foil's hologram falls", () => {
     expect(drawing(front.glitter)).toContain('M38 116');
   });
 });
+
+describe('the steps’ bar in Safari', () => {
+  // Safari gave the icons no width: the kit keeps a picture inside its parent (max-width: 100%),
+  // and their parent is only as wide as the icon. No browser check here runs Safari, so the
+  // rule that mends it is held in place by name.
+  it('gives each icon a width of its own, free of its parent', async () => {
+    const { readFileSync } = await import('node:fs');
+    const bar = readFileSync(new URL('../src/tool/SectionBar.svelte', import.meta.url), 'utf8');
+    const rule = /\.sign :global\(svg\) \{([^}]+)\}/.exec(bar)?.[1] ?? '';
+    expect(rule).toContain('max-width: none');
+    expect(rule).toMatch(/width: 1\.25em/);
+  });
+});

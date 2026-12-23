@@ -14,7 +14,7 @@
    *     eurth.config.mjs or the list of tools.
    */
   import { faMarkdown, faWikipediaW } from '@fortawesome/free-brands-svg-icons';
-  import { faCheck, faCircleCheck, faEraser, faFileCode, faFileExport, faFloppyDisk, faFolderOpen, faIdCard, faImage, faLandmark, faLeaf, faBoxOpen, faListCheck, faLock, faPenToSquare, faRotate, faRotateLeft, faShareNodes, faSliders, faXmark } from '@fortawesome/free-solid-svg-icons';
+  import { faCheck, faCircleCheck, faEraser, faFileCode, faFileExport, faFloppyDisk, faFolderOpen, faIdCard, faImage, faLandmark, faLeaf, faBoxOpen, faListCheck, faLock, faPenToSquare, faRotate, faRotateLeft, faShareNodes, faSliders, faUpRightAndDownLeftFromCenter, faXmark } from '@fortawesome/free-solid-svg-icons';
   import { createProfile, downloadProfile, getSection, pickProfile, profileDrop, setSection, type EurthProfile, type ProfileError } from '@eurth/profile';
   import { calm, copyPicture, download, fileSlug, markdownText, pictureFilename, playTones, toast } from '@eurth/style';
   import ExportPanel, { type ExportFormat } from '@eurth/style/components/ExportPanel.svelte';
@@ -109,6 +109,9 @@
   // the corner, and a tap shows it large.
   let stage = $state<HTMLElement>();
   let away = $state(false);
+  // Past the tool's last step the copy steps aside, so it never lies over the page's foot.
+  let end = $state<HTMLElement>();
+  let past = $state(false);
   let large = $state<HTMLDialogElement>();
 
   let ready = $state(false);
@@ -250,7 +253,22 @@
     if (!stage || typeof IntersectionObserver === 'undefined') return;
     const watch = new IntersectionObserver((entries) => (away = !entries[0]?.isIntersecting));
     watch.observe(stage);
-    return () => watch.disconnect();
+    // Read on scroll, not watched: a jump straight past the foot crosses nothing to be told of.
+    let waiting = 0;
+    const read = () => {
+      waiting = 0;
+      if (end) past = end.getBoundingClientRect().top < innerHeight;
+    };
+    const ask = () => (waiting ||= requestAnimationFrame(read));
+    read();
+    addEventListener('scroll', ask, { passive: true });
+    addEventListener('resize', ask);
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(waiting);
+      removeEventListener('scroll', ask);
+      removeEventListener('resize', ask);
+    };
   });
 
   // The gate before the game styles. It is a wink, not a lock: one question, one right answer.
@@ -516,24 +534,24 @@
         Type what you know, or make each part in its own tool and load the profile. What you add here goes on the card, into its link and its picture. It isn't
         written to your profile file: those parts belong to the tools that make them.
       </p>
-      <fieldset class="options">
-        <legend class="eu-label">Flag and coat of arms</legend>
+      <div class="options set" role="group" aria-labelledby="set-pictures">
+        <h3 class="eu-kicker" id="set-pictures">Flag and coat of arms</h3>
         {@render upload('flag', 'flag')}
         {@render upload('arms', 'coat of arms')}
         <p class="eu-help">
           An SVG is best; a PNG, JPEG or WebP works too. The file is read on your own device.
-          {#if tools.flag}<a href={tools.flag.href} data-same-tab>Or draw the flag in {tools.flag.name}</a>{/if}{#if tools.flag && tools.arms}, {/if}{#if tools.arms}<a href={tools.arms.href} data-same-tab>{tools.flag ? 'and' : 'Or draw'} the arms in {tools.arms.name}</a>{/if}{#if tools.flag || tools.arms}.{/if}
+          {#if tools.flag}<a href={tools.flag.href} data-same-tab>Or draw the flag in {tools.flag.name}</a>{/if}{#if tools.flag && tools.arms}{', '}{/if}{#if tools.arms}<a href={tools.arms.href} data-same-tab>{tools.flag ? 'and' : 'Or draw'} the arms in {tools.arms.name}</a>{/if}{#if tools.flag || tools.arms}.{/if}
         </p>
-      </fieldset>
+      </div>
       {#each EDIT_GROUPS.slice(1) as group (group.section)}
         {@const tool = tools[group.section]}
-        <fieldset class="options">
-          <legend class="eu-label">{group.title}</legend>
+        <div class="options set" role="group" aria-labelledby="set-{group.section}">
+          <h3 class="eu-kicker" id="set-{group.section}">{group.title}</h3>
           {@render fields(group.fields)}
           {#if tool}
             <p class="eu-help"><a href={tool.href} data-same-tab>Or make it in {tool.name}</a>, and it travels in your profile.</p>
           {/if}
-        </fieldset>
+        </div>
       {/each}
     </section>
 
@@ -600,17 +618,21 @@
               <span class="ring" aria-hidden="true"></span>
             {/if}
             <span class="what">{SECTION_LABEL[section]}</span>
-            {#if there}
-              <span class="eu-muted">on the card</span>
-            {:else if here}
-              <span class="eu-muted">added here</span>
-            {:else if section === 'identity'}
-              <span class="eu-muted">missing: type it in step 1</span>
-            {:else if tool}
-              <span class="eu-muted">missing:</span> <a href={tool.href} data-same-tab>make it in {tool.name}</a>
-            {:else}
-              <span class="eu-muted">missing</span>
-            {/if}
+            <span class="state eu-muted">
+              {#if there}
+                on the card
+              {:else if here}
+                added here
+              {:else if section === 'identity'}
+                type it in step 1
+              {:else if tool}
+                <!-- The ring says it is missing; the words say so to a screen reader. -->
+                <span class="eu-visually-hidden">missing:</span>
+                <a href={tool.href} data-same-tab>Make it in {tool.name}</a>
+              {:else}
+                missing
+              {/if}
+            </span>
           </li>
         {/each}
       </ul>
@@ -623,7 +645,7 @@
       <!-- Three groups, each under its own small heading: the picture, the link and the words,
            the profile file. -->
       <div class="group">
-        <h3 class="eu-label">{game ? 'This side of the card, as a picture' : 'The picture'}</h3>
+        <h3 class="eu-kicker">{game ? 'This side of the card, as a picture' : 'The picture'}</h3>
         <div class="eu-row">
           <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/png')}><Line icon={lineDownloadOutline} /> PNG</button>
           <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/webp')}><Line icon={lineDownloadOutline} /> WebP</button>
@@ -631,7 +653,7 @@
         </div>
       </div>
       <div class="group">
-        <h3 class="eu-label">The link and the words</h3>
+        <h3 class="eu-kicker">The link and the words</h3>
         <ShareButtons
           url={shareUrl}
           title={title(data)}
@@ -644,7 +666,7 @@
         />
       </div>
       <div class="group">
-        <h3 class="eu-label">The profile file</h3>
+        <h3 class="eu-kicker">The profile file</h3>
         <!-- The profile's two buttons, as every Eurth tool has them, here with their icons. -->
         <div class="eu-row">
           <button type="button" class="eu-btn" onclick={load}><Icon icon={faFolderOpen} /> Load profile</button>
@@ -681,7 +703,7 @@
 
       {#if wiki.named && (wiki.files.length || wiki.wanted.length)}
         <div class="group">
-          <h3 class="eu-label">{wiki.files.length ? 'Pictures for the wiki' : 'For the wiki'}</h3>
+          <h3 class="eu-kicker">{wiki.files.length ? 'Pictures for the wiki' : 'For the wiki'}</h3>
           {#if wiki.files.length}
             <div class="eu-row">
               {#each wiki.files as file (file.kind)}
@@ -791,9 +813,10 @@
     </section>
   </div>
   <!-- A phone only: the card in small, in the corner, once the card itself has scrolled away. -->
-  {#if away}
+  {#if away && !past}
     <button type="button" class="peek" aria-haspopup="dialog" aria-label={`Show ${name}'s card large`} onclick={() => large?.showModal()}>
       <img src={faces ? (turned ? faces.back : faces.front) : picture} alt="" />
+      <span class="grow" aria-hidden="true"><Icon icon={faUpRightAndDownLeftFromCenter} /></span>
     </button>
   {/if}
   <dialog class="eu-dialog look" bind:this={large} aria-label={`${name}'s card`}>
@@ -803,6 +826,7 @@
     </div>
     <img src={faces ? (turned ? faces.back : faces.front) : picture} alt={description} />
   </dialog>
+  <span class="end" bind:this={end}></span>
 </div>
 
 <style>
@@ -832,8 +856,17 @@
     gap: var(--space-2);
   }
 
-  .group h3 {
+  .group h3,
+  .set h3 {
     margin: 0;
+  }
+
+  /* A group of fields in a step: a rule above it and a small heading in capitals, so it reads
+     as a heading and not as one more field's label. */
+  .set {
+    gap: var(--space-3);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--line);
   }
 
   .sections {
@@ -845,17 +878,24 @@
     list-style: none;
   }
 
+  /* The mark, the part's name, and what there is to say about it: three columns, the last one
+     set to the right and never broken, so every row reads the same on a phone. */
   .sections li {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: var(--space-2);
+    column-gap: var(--space-2);
     min-height: var(--size-target);
     border-top: 1px solid var(--line);
   }
 
   .sections .what {
     font-weight: 700;
-    margin-inline-end: auto;
+  }
+
+  .sections .state {
+    text-align: right;
+    white-space: nowrap;
   }
 
   .sections a {
@@ -898,6 +938,12 @@
     margin: 0;
     padding: 0;
     border: 0;
+  }
+
+  /* A legend brings two pixels of its own to the left, and takes no part in the gap. */
+  .options > legend {
+    margin-bottom: var(--space-2);
+    padding: 0;
   }
 
   /* The card stays in view beside the steps on a wide screen. */
@@ -999,6 +1045,20 @@
     display: none;
   }
 
+  /* A mark at the tool's foot, to know when the page has scrolled past it. It takes no room. */
+  .card-tool {
+    position: relative;
+  }
+
+  .end {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+  }
+
   .look img {
     display: block;
     width: auto;
@@ -1013,17 +1073,17 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
-    /* The compromise on a phone: the card is not pinned, but once it has scrolled away a small
-       copy of it waits in the corner, always up to date; a tap shows it large. It covers a
-       thumb's width of the page and no field. */
+    /* The compromise on a phone: the card is not pinned, but once it has scrolled away a copy
+       of it waits in the corner, always up to date; a tap shows it large. It is as large as
+       it can be and still leave the fields to the left of it and above it free: under half
+       the screen's width, and no taller than a fifth of its height or so. */
     .peek {
       position: fixed;
       right: var(--space-3);
       bottom: var(--space-3);
       z-index: 40;
       display: block;
-      width: 4.5rem;
-      padding: 3px;
+      padding: 4px;
       border: 2px solid var(--line-strong);
       border-radius: var(--radius-sm);
       background: var(--surface);
@@ -1032,9 +1092,33 @@
 
     .peek img {
       display: block;
-      width: 100%;
+      width: auto;
+      max-width: min(46vw, 12rem);
       height: auto;
+      max-height: min(26dvh, 13rem);
       border-radius: 4px;
+    }
+
+    /* A sign on its corner that it opens larger. */
+    .grow {
+      position: absolute;
+      top: calc(var(--space-3) * -1);
+      left: calc(var(--space-3) * -1);
+      display: grid;
+      place-items: center;
+      width: 1.75rem;
+      height: 1.75rem;
+      border: 2px solid var(--surface);
+      border-radius: 50%;
+      background: var(--ink);
+      color: var(--surface);
+      font-size: 0.75rem;
+    }
+
+    .grow :global(svg) {
+      width: 1em;
+      max-width: none;
+      height: 1em;
     }
 
     .peek:focus-visible {
