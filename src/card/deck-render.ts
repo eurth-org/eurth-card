@@ -260,7 +260,7 @@ function pictureWindow(ctx: Ctx, x: number, y: number, w: number, h: number, bor
 }
 
 /** The continent badge: two letters or the continent's sign on white, ringed in the continent's colour. */
-function badge(ctx: Ctx, cx: number, cy: number, r: number, serif = false, sign = false, swapped: Readonly<Record<string, string>> = {}): void {
+function badge(ctx: Ctx, cx: number, cy: number, r: number, serif = false, sign = false): void {
   if (!ctx.badge) return;
   ctx.parts.push(
     `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${WHITE}" stroke="${ctx.edge}" stroke-width="${n(r * 0.22)}"/>`,
@@ -268,13 +268,9 @@ function badge(ctx: Ctx, cx: number, cy: number, r: number, serif = false, sign 
   );
   // On every style the front shows the continent's sign and the back its two letters, in the
   // same place on both sides. A card with no continent has no badge at all.
-  const name = swapped[ctx.badge] ?? ctx.badge;
-  if (sign && name in ICONS) icon(ctx, name as IconName, cx - r * 0.68, cy - r * 0.68, r * 1.36);
+  if (sign && ctx.badge in ICONS) icon(ctx, ctx.badge as IconName, cx - r * 0.68, cy - r * 0.68, r * 1.36);
   else text(ctx, ctx.badge, { x: cx - r, y: cy - r * 0.62, width: r * 2, size: r * 0.9, weight: 700, align: 'middle', lineHeight: 1.4, serif });
 }
-
-/** On the spell style Marenesia carries the boat and Thalassa the island (Stijn, 23 December 2026). */
-const SPELL_SIGNS = { MA: 'TH', TH: 'MA' } as const;
 
 /** A complete nation: two gold lines just inside the edge, told by their shape as well. */
 function goldEdge(ctx: Ctx, inset: number, radius: number): void {
@@ -729,10 +725,10 @@ export const ICONS = {
   AU: '<circle cx="12" cy="12" r="4.700"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(0 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(45 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(90 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(135 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(180 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(225 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(270 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(315 12 12)"/>',
   // Europa, "land of the father", the old wurld: a column.
   EU: '<path d="M4.500 2.500h15v2.200c0 1.200-.9 2.100-2.100 2.100H6.600c-1.200 0-2.100-.9-2.100-2.100z"/><path fill-rule="evenodd" d="M7.500 8.300h9v9.400h-9zM10 9.800v6.400h1.200V9.800zm2.800 0v6.400H14V9.800z"/><path d="M6 19.200h12v1.300h1.500v2h-15v-2H6z"/>',
-  // Marenesia, "sea islands": an island and its palm.
-  MA: '<path d="M1.500 21.500c2.200-3.400 5.800-5 10.500-5s8.300 1.600 10.500 5z"/><path d="M11 17c.4-2.900.2-5.500-.7-8l1.700-.6c1 2.800 1.300 5.600.9 8.600z"/><path d="M11.300 9.300C9.300 6.800 6.300 6.300 3.300 8.300c2.700-.4 5 .3 7.400 2.200zM11.600 9.300c1.800-2.600 4.800-3.300 7.900-1.600-2.700-.2-5 .7-7.200 2.700zM11.200 8.900C9.900 6 10.700 3.500 13.600 1.800c-1.300 2.100-1.600 4.300-.8 6.800zM11.800 9.600c2.700-.9 5 .1 6.400 2.800-2-1.300-4-1.700-6.200-1.200zM11 9.800c-2.600-.6-4.700.6-5.900 3.300 1.900-1.400 3.800-1.900 5.900-1.600z"/>',
-  // Thalassa, "sea", whose islanders sailed it: a boat under sail.
-  TH: '<path d="M12.800 2v12.500H5.300zM14.300 5.500l5.200 9h-5.200zM2.500 16h19l-2.600 3.700H5.100z"/><path d="M2 21.300c1.700 0 1.700-1 3.300-1s1.700 1 3.400 1 1.700-1 3.300-1 1.700 1 3.300 1 1.700-1 3.400-1 1.600 1 3.300 1v1.200c-1.700 0-1.700-1-3.300-1s-1.700 1-3.400 1-1.600-1-3.300-1-1.700 1-3.300 1-1.700-1-3.400-1-1.600 1-3.300 1z"/>',
+  // Marenesia, "sea islands", reached and joined by sea: a boat under sail (Stijn, 23 December 2026).
+  MA: '<path d="M12.800 2v12.500H5.300zM14.300 5.500l5.200 9h-5.200zM2.500 16h19l-2.600 3.700H5.100z"/><path d="M2 21.300c1.700 0 1.700-1 3.300-1s1.700 1 3.400 1 1.700-1 3.300-1 1.700 1 3.300 1 1.700-1 3.400-1 1.600 1 3.300 1v1.200c-1.700 0-1.700-1-3.300-1s-1.700 1-3.400 1-1.600-1-3.300-1-1.700 1-3.300 1-1.700-1-3.400-1-1.600 1-3.300 1z"/>',
+  // Thalassa, "sea": an island in it, and its palm (Stijn, 23 December 2026).
+  TH: '<path d="M1.500 21.500c2.200-3.400 5.800-5 10.500-5s8.300 1.600 10.500 5z"/><path d="M11 17c.4-2.900.2-5.500-.7-8l1.700-.6c1 2.800 1.300 5.600.9 8.600z"/><path d="M11.300 9.300C9.300 6.800 6.300 6.300 3.300 8.300c2.700-.4 5 .3 7.400 2.200zM11.600 9.300c1.800-2.600 4.800-3.300 7.900-1.600-2.700-.2-5 .7-7.200 2.700zM11.200 8.900C9.900 6 10.700 3.500 13.600 1.800c-1.300 2.100-1.600 4.300-.8 6.800zM11.800 9.600c2.700-.9 5 .1 6.400 2.800-2-1.300-4-1.700-6.200-1.200zM11 9.800c-2.600-.6-4.700.6-5.900 3.300 1.900-1.400 3.800-1.900 5.900-1.600z"/>',
 } as const;
 type IconName = keyof typeof ICONS;
 
@@ -902,7 +898,7 @@ function arcaneFront(ctx: Ctx): void {
   // row of pips at the head of the line under the picture, and power and toughness are two
   // named cells across the foot of the text. The shapes change with the continent (FRAMES).
   parchment(ctx, frame.bar, 46, 46, 658, 74);
-  badge(ctx, 648, 83, 23, true, true, SPELL_SIGNS);
+  badge(ctx, 648, 83, 23, true, true);
   text(ctx, displayName(ctx.data), { x: 82, y: 58, width: ctx.badge ? 532 : 586, size: 40, minSize: 24, weight: 700, serif: true });
 
   pictureWindow(ctx, 58, 134, 634, 316, FRAME_DARK, 4, true, frame.window, frame.rise);

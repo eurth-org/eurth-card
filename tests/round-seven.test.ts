@@ -77,8 +77,7 @@ describe("the continent's badge", () => {
       for (const continent of CONTINENTS) {
         const front = renderDeck(rich, { style: style.id, side: 'front', continent: continent.id }).svg;
         const back = renderDeck(rich, { style: style.id, side: 'back', continent: continent.id }).svg;
-        const sign = style.id === 'arcane' && continent.id === 'MA' ? ICONS.TH : style.id === 'arcane' && continent.id === 'TH' ? ICONS.MA : ICONS[continent.id];
-        expect(front, `${style.id} ${continent.id}`).toContain(sign);
+        expect(front, `${style.id} ${continent.id}`).toContain(ICONS[continent.id]);
         expect(front).not.toContain(`>${continent.id}</text>`);
         expect(back).toContain(`>${continent.id}</text>`);
         expect(back).not.toContain(ICONS[continent.id]);
@@ -100,10 +99,15 @@ describe("the continent's badge", () => {
     }
   });
 
-  it('gives Marenesia the boat and Thalassa the island on the spell card only', () => {
-    expect(renderDeck(rich, { style: 'arcane', side: 'front', continent: 'MA' }).svg).toContain(ICONS.TH);
-    expect(renderDeck(rich, { style: 'holo', side: 'front', continent: 'MA' }).svg).toContain(ICONS.MA);
-    expect(renderDeck(rich, { style: 'trumps', side: 'front', continent: 'TH' }).svg).toContain(ICONS.TH);
+  it('gives Marenesia the boat and Thalassa the island, on every style', () => {
+    // The boat: a hull under two sails. The island: a mound with a palm on it.
+    expect(ICONS.MA).toContain('M12.800 2v12.500H5.300z');
+    expect(ICONS.TH).toContain('M1.500 21.500c2.200-3.400');
+    expect(ICONS.MA).not.toBe(ICONS.TH);
+    for (const style of STYLES) {
+      expect(renderDeck(rich, { style: style.id, side: 'front', continent: 'MA' }).svg, style.id).toContain('M12.800 2v12.500H5.300z');
+      expect(renderDeck(rich, { style: style.id, side: 'front', continent: 'TH' }).svg, style.id).toContain('M1.500 21.500c2.200-3.400');
+    }
   });
 });
 
