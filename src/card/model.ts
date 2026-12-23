@@ -24,6 +24,24 @@ export const SECTIONS = [
 export type SectionName = (typeof SECTIONS)[number];
 
 /**
+ * The sections a card counts: the ones that put something on a card's picture. The names and
+ * basics, the flag, the arms, who governs, the seats, the numbers, the history and the money are
+ * on every card that has them; the ruling house gives a foil card its Dynasty ability and a spell
+ * card the keyword; the wiki page holds the side of the road, the last fact a card finds room for.
+ *
+ * The other six (naming language, calendar, passport, ranks, cities, anthem) are still read,
+ * and still reach the Markdown, the wiki infobox and the card in words, but no picture shows
+ * them once the key facts are there. So they are not counted, not asked for, and not needed for
+ * the gold edge (Stijn, 23 December 2026).
+ */
+export const CARD_SECTIONS = ['identity', 'flag', 'arms', 'government', 'seats', 'stats', 'dynasty', 'timeline', 'bank', 'wiki'] as const satisfies readonly SectionName[];
+
+/** The counted sections a card has, in the order of CARD_SECTIONS. */
+export function counted(data: CardData): SectionName[] {
+  return CARD_SECTIONS.filter((name) => data.filled.includes(name));
+}
+
+/**
  * The tool that fills each section, by its id in @eurth/style's tools.json (its subdomain of
  * eurth.org). The page turns these into links at build time; the engine never holds an address.
  */
@@ -176,14 +194,14 @@ export const MAX_PARTIES = 10;
 /** How many events a card keeps. */
 export const MAX_EVENTS = 8;
 
-/** The sections a profile hasn't filled, in the order of SECTIONS. */
+/** The counted sections a card lacks, in the order of CARD_SECTIONS. */
 export function missing(data: CardData): SectionName[] {
-  return SECTIONS.filter((name) => !data.filled.includes(name));
+  return CARD_SECTIONS.filter((name) => !data.filled.includes(name));
 }
 
-/** Every section filled: the gold edge. */
+/** Every counted section filled: the gold edge. */
 export function complete(data: CardData): boolean {
-  return SECTIONS.every((name) => data.filled.includes(name));
+  return CARD_SECTIONS.every((name) => data.filled.includes(name));
 }
 
 /** The name to print: the card's, or a stand-in when the profile has none. */

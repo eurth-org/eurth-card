@@ -16,7 +16,8 @@ import { facts } from '../src/card/facts.ts';
 import * as format from '../src/card/format.ts';
 import { THEME_CHOICES, themeOf } from '../src/card/formats.ts';
 import { cardLink, readLink } from '../src/card/link.ts';
-import type { CardData } from '../src/card/model.ts';
+import { EDIT_FIELDS, typedSections, unread, withEdits } from '../src/card/edit.ts';
+import { CARD_SECTIONS, complete, counted, missing, type CardData } from '../src/card/model.ts';
 import { readCard } from '../src/card/read.ts';
 import { GEM_ORDER, wrapperArt } from '../src/card/wrapper.ts';
 import { holoMasks } from '../src/tool/holo.ts';
@@ -33,7 +34,7 @@ const lineOf = (svg: string, words: string): { x: number; y: number; anchor: str
   expect(found, words).not.toBeNull();
   return { x: Number(found?.[1]), y: Number(found?.[2]), anchor: /text-anchor="(\w+)"/.exec(found?.[3] ?? '')?.[1] ?? 'start' };
 };
-const number = `${rich.filled.length}/16`;
+const number = `${counted(rich).length}/${CARD_SECTIONS.length}`;
 
 describe('the numbers card', () => {
   const front = renderDeck(rich, { style: 'trumps', side: 'front', continent: 'AU' }).svg;
@@ -340,5 +341,65 @@ describe('the tool', () => {
     expect(tool).toContain('id="money-unit"');
     expect(tool).toContain('disabled={Boolean(continent)}');
     expect(tool).toContain('A nation of Eurth counts in A$, the Adapton Solidus.');
+  });
+});
+
+describe('the sections a card counts', () => {
+  const full = examples.find((example) => example.filled.length === 16) as CardData;
+
+  it('are the ten that put something on a picture, the ruling house among them', () => {
+    expect(CARD_SECTIONS).toEqual(['identity', 'flag', 'arms', 'government', 'seats', 'stats', 'dynasty', 'timeline', 'bank', 'wiki']);
+    // Why the ruling house stays: it is on the front of a foil card and of a spell card.
+    expect(renderDeck(full, { style: 'holo', side: 'front' }).svg).toContain('>Dynasty</text>');
+    expect(renderDeck({ ...full, house: undefined, heir: undefined }, { style: 'holo', side: 'front' }).svg).not.toContain('>Dynasty</text>');
+    expect(renderDeck(full, { style: 'arcane', side: 'front' }).svg).toContain('Dynasty');
+  });
+
+  it('are what the count on a card, the list in the tool and the gold edge go by', () => {
+    expect(counted(full)).toHaveLength(10);
+    expect(lineOf(renderDeck(full, { style: 'trumps', side: 'front' }).svg, '10/10').anchor).toBe('end');
+    // The six that are left out change neither the count nor the gold edge.
+    const lean = { ...full, filled: full.filled.filter((name) => !['names', 'calendar', 'passport', 'rank', 'cities', 'anthem'].includes(name)) };
+    expect(complete(lean)).toBe(true);
+    expect(missing(lean)).toEqual([]);
+    expect(renderDeck(lean, { style: 'trumps', side: 'front' }).svg).toContain('>10/10</text>');
+    // One of the ten missing, and the edge is gone.
+    const short = { ...full, filled: full.filled.filter((name) => name !== 'dynasty') };
+    expect(complete(short)).toBe(false);
+    expect(missing(short)).toEqual(['dynasty']);
+    expect(tool).toContain('{#each CARD_SECTIONS as section (section)}');
+    expect(tool).toContain('{filled} of {CARD_SECTIONS.length}');
+  });
+
+  it('are still not all a card reads: the other six reach its words and its Markdown', () => {
+    expect(full.anthem && full.namingLanguage && full.passportColour && full.highestRank && full.calendar && full.largestCity).toBeTruthy();
+    const labels = facts(full).map((fact) => fact.label);
+    for (const label of ['Anthem', 'Passport', 'Calendar', 'Highest rank', 'Living in towns']) expect(labels, label).toContain(label);
+  });
+});
+
+describe('the side of the road', () => {
+  it('can be chosen in the facts, and is kept to left or right', () => {
+    const field = EDIT_FIELDS.find((entry) => entry.id === 'drivesOn');
+    expect(field).toMatchObject({ label: 'Drives on', section: 'wiki', kind: 'choice', options: ['left', 'right'] });
+    const bare = readCard({});
+    expect(withEdits(bare, { drivesOn: 'left' }).drivesOn).toBe('left');
+    expect(withEdits({ ...bare, drivesOn: 'right' }, { drivesOn: '' }).drivesOn).toBeUndefined();
+    // Anything else changes nothing, and is said to be unreadable.
+    expect(withEdits({ ...bare, drivesOn: 'right' }, { drivesOn: '<b>' }).drivesOn).toBe('right');
+    expect(unread({ drivesOn: 'sideways' })).toEqual(['drivesOn']);
+    expect(typedSections({ drivesOn: 'left' })).toEqual(['wiki']);
+    // The side of the road is all a card shows of the wiki page: emptied, the page no longer counts.
+    const driven = { ...bare, drivesOn: 'right' as const, filled: ['identity', 'wiki'] as CardData['filled'] };
+    expect(withEdits(driven, { drivesOn: '' }).filled).toEqual(['identity']);
+    expect(withEdits(driven, { drivesOn: 'left' }).filled).toEqual(['identity', 'wiki']);
+    expect(facts(withEdits(bare, { drivesOn: 'left' })).find((fact) => fact.id === 'drivesOn')?.value).toBe('The left');
+    expect(tool).toContain('<select class="eu-select" id="fact-{field.id}"');
+  });
+
+  it('travels in the link', async () => {
+    const typed = withEdits({ ...readCard({}), name: 'Typedland' }, { drivesOn: 'left' });
+    const back = await readLink((await cardLink({ data: typed, format: 'preview', layout: 'classic', theme: 'night' })).url);
+    expect(back?.data.drivesOn).toBe('left');
   });
 });

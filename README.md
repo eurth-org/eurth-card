@@ -13,7 +13,7 @@ What's planned, what each release added and exactly where work stands is in the 
 3. Take it away. The picture downloads as **PNG** or **WebP**, beside the card. **Save & share** has Copy link, Share, Copy picture, Copy description, Copy Markdown and the profile's Load and Save; **Save profile** writes the name, capital and motto you typed back into your profile file.
 4. **Export** has the card as text: Markdown for the Eurth forum, the **wiki infobox** (`{{Infobox country}}` wikitext for IIWiki, the same as wiki.eurth.org writes, with the flag and arms as files under the names the infobox asks for) and JSON.
 
-The card fills from whatever the profile holds. The list beside it shows which of the sixteen sections are there and, for each one that isn't, the tool that fills it. A profile with every section filled earns a gold edge.
+The card fills from whatever the profile holds. The list in step 4 shows which of the ten sections a card counts are there (names and basics, flag, arms, government, seats, statistics, ruling house, history, currency, wiki page) and, for each one that isn't, the tool that fills it. A nation with all ten earns a gold edge. The profile's other sections (naming language, cities, calendar, passport, ranks, anthem) are read too: they reach the Markdown, the wiki infobox and the card in words, and a picture only where it has room.
 
 Nothing is stored anywhere. A card lives in its link (which holds a compressed copy of just the card's data), in its picture and in your profile file. A card too big for a practical link says so, and offers a link without the larger picture.
 

@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { CONTINENTS } from '../src/card/deck.ts';
 import { HOLO_WORDS, ICONS, renderDeck } from '../src/card/deck-render.ts';
 import { EXAMPLES } from '../src/card/examples.ts';
-import type { CardData } from '../src/card/model.ts';
+import { CARD_SECTIONS, counted, type CardData } from '../src/card/model.ts';
 import { readCard } from '../src/card/read.ts';
 import { holoMasks } from '../src/tool/holo.ts';
 
@@ -46,7 +46,7 @@ describe('the foil card', () => {
   });
 
   it('has the address on the left of its foot and the number on the right, on both sides', () => {
-    const number = `${rich.filled.length}/16`;
+    const number = `${counted(rich).length}/${CARD_SECTIONS.length}`;
     for (const side of [front, back]) {
       const address = placeOf(side, 'card.eurth.org');
       const count = placeOf(side, number);
@@ -95,7 +95,7 @@ describe('the spell card', () => {
   });
 
   it('has the collector’s number at the foot of both sides', () => {
-    const number = `${rich.filled.length}/16`;
+    const number = `${counted(rich).length}/${CARD_SECTIONS.length}`;
     for (const side of ['front', 'back'] as const) {
       expect(renderDeck(rich, { style: 'arcane', side }).svg).toContain(`>${number}<`);
       expect(renderDeck(rich, { style: 'arcane', side, continent: 'MA' }).svg).toContain(`>Marenesia · ${number}<`);

@@ -66,7 +66,7 @@ export const TERMS: readonly Term[] = [
   {
     id: 'gold-edge',
     term: 'Gold edge',
-    definition: 'The double line round the card of a nation whose profile has every section filled.',
+    definition: 'The double line round the card of a nation that has all ten of the sections a card counts: names and basics, flag, arms, government, seats, statistics, ruling house, history, currency and wiki page.',
   },
   {
     id: 'head-of-government',

@@ -77,7 +77,7 @@ try {
 
   // 1. The example on the table when the page opens.
   await page.goto(`${home}/`, { waitUntil: 'networkidle' });
-  if (!(await page.locator('#sections-title').textContent())?.includes('8 of 16')) fail('the example should show 8 of 16 sections');
+  if (!(await page.locator('#sections-title').textContent())?.includes('8 of 10')) fail('the example should show 8 of 10 sections');
   await exportAll('The example');
 
   // 2. A full profile, loaded as a visitor would: every section, the gold edge, the toast.
@@ -85,7 +85,7 @@ try {
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Load profile' }).first().click()]);
   await chooser.setFiles(profile);
   await page.locator('.eu-toast').filter({ hasText: 'A complete nation. The wurld salutes you.' }).waitFor({ timeout: 5000 }).catch(() => fail('no toast for a complete nation'));
-  if (!(await page.locator('#sections-title').textContent())?.includes('16 of 16')) fail('a full profile should show 16 of 16 sections');
+  if (!(await page.locator('#sections-title').textContent())?.includes('10 of 10')) fail('a full profile should show 10 of 10 sections');
   if (!(await page.locator('#result-title').textContent())?.includes('Kingdom of Calderwyn')) fail('the card should carry the loaded nation\'s name');
   if (!new URL(page.url()).searchParams.get('c')?.startsWith('1.')) fail('the address should hold the card once a profile is loaded');
   await exportAll('A full profile');
@@ -155,7 +155,7 @@ try {
   const second = await context.newPage();
   await second.goto(link, { waitUntil: 'networkidle' });
   await second.locator('#result-title').filter({ hasText: 'Kingdom of Calderwyn' }).waitFor({ timeout: 5000 }).catch(() => fail('a card link should open its card'));
-  if (!(await second.locator('#sections-title').textContent())?.includes('16 of 16')) fail('a card from a link should know its sections');
+  if (!(await second.locator('#sections-title').textContent())?.includes('10 of 10')) fail('a card from a link should know its sections');
   if (!(await second.locator('input[name="layout"][value="banner"]').isChecked())) fail('a card from a link should keep its layout');
   // "Export" stands under the card, in a block that is pinned on a wide screen: the steps' bar
   // takes the visitor there, and this checks that it does.

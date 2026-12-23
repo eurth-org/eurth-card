@@ -36,7 +36,7 @@
   import { layout } from '../card/layout.ts';
   import { LINK_PARAM, MAX_PATTERN, cardLink, readLink, type CardLink } from '../card/link.ts';
   import { json, markdown } from '../card/markdown.ts';
-  import { SECTIONS, SECTION_LABEL, complete, displayName, type CardData, type Picture, type SectionName } from '../card/model.ts';
+  import { CARD_SECTIONS, SECTION_LABEL, complete, counted, displayName, type CardData, type Picture, type SectionName } from '../card/model.ts';
   import { randomCard } from '../card/random.ts';
   import { readCard } from '../card/read.ts';
   import { dataAddress, render, type Theme } from '../card/render.ts';
@@ -169,7 +169,7 @@
   const description = $derived(describe(data));
   const name = $derived(displayName(data));
   const gold = $derived(complete(data));
-  const filled = $derived(SECTIONS.filter((section) => data.filled.includes(section)).length);
+  const filled = $derived(counted(data).length);
   // The visitor's own nation is on the table: Random would replace it, so Random asks first.
   const mine = $derived(origin === 'profile' || origin === 'link' || hasEdits(edits) || Boolean(added.flag || added.arms));
   // Nothing of the visitor's is on the table yet: the address stays plain.
@@ -242,7 +242,7 @@
     opened = [];
     moving = !calm();
     if (moving) playTones([[196, 0, 0.03], [294, 0.3, 0.035]], { length: 0.09 });
-    // The easter egg: a nation with every section filled.
+    // The easter egg: a nation with every section a card counts.
     toast(complete(card) ? 'A complete nation. The wurld salutes you.' : `${displayName(card)} is on the table.`);
   }
 
@@ -495,15 +495,24 @@
       <label class="eu-field">
         <!-- Once the nation has a continent, its money is Eurth's: the field says so too. -->
         <span class="eu-label">{field.id === 'gdpUsd' && (continent || sign) ? `GDP in ${continent ? EURTH_MONEY : sign}` : field.label}</span>
-        <input
-          class="eu-input"
-          value={edits[field.id] ?? shown(source, field.id)}
-          oninput={(event) => (edits[field.id] = event.currentTarget.value)}
-          maxlength={field.kind === 'text' ? field.max : field.kind === 'list' ? 240 : 40}
-          placeholder={field.placeholder}
-          autocomplete="off"
-          aria-invalid={wrong}
-        />
+        {#if field.kind === 'choice'}
+          <select class="eu-select" id="fact-{field.id}" value={edits[field.id] ?? shown(source, field.id)} onchange={(event) => (edits[field.id] = event.currentTarget.value)}>
+            <option value="">Not said</option>
+            {#each field.options ?? [] as answer (answer)}
+              <option value={answer}>The {answer}</option>
+            {/each}
+          </select>
+        {:else}
+          <input
+            class="eu-input"
+            value={edits[field.id] ?? shown(source, field.id)}
+            oninput={(event) => (edits[field.id] = event.currentTarget.value)}
+            maxlength={field.kind === 'text' ? field.max : field.kind === 'list' ? 240 : 40}
+            placeholder={field.placeholder}
+            autocomplete="off"
+            aria-invalid={wrong}
+          />
+        {/if}
         {#if wrong}
           <span class="eu-error">That isn't a number Card can read. Try something like {field.placeholder}.</span>
         {:else if field.help}
@@ -596,6 +605,15 @@
           <p>
             <strong>To get one,</strong> press Save profile in any Eurth tool. The file lands with your downloads. <strong>To use it here,</strong> press Load
             profile and pick it, or drag it onto this page. It is read on your own device and sent nowhere.
+          </p>
+          <p>
+            <strong>One file for the whole nation.</strong> In each tool, load your file first, make that tool's part, then save. The file you get back holds
+            everything it had, with the new part added; nothing is overwritten but that tool's own part. Your browser may call it
+            <span class="eu-data">teland (1).eurth.json</span>: the newest is the one to keep.
+          </p>
+          <p>
+            <strong>Saved without loading first?</strong> Then you have a separate file with only that tool's part. Card reads one file at a time, so open the
+            fuller file in that tool, save again, and bring the result here.
           </p>
           <p><strong>No file?</strong> You don't need one. Type what you know below, and that is a card.</p>
         </div>
@@ -700,11 +718,14 @@
 
     <section class="eu-card" id="step-profile" aria-labelledby="sections-title">
       <h2 class="eu-card-title" id="sections-title">
-        <span class="eu-step">4</span><Icon icon={faListCheck} /> In the profile <span class="eu-count">{filled} of {SECTIONS.length}{gold ? ', the full set' : ''}</span>
+        <span class="eu-step">4</span><Icon icon={faListCheck} /> In the profile <span class="eu-count">{filled} of {CARD_SECTIONS.length}{gold ? ', the full set' : ''}</span>
       </h2>
-      <p class="eu-help">What the card has to go on, and where the rest comes from. A green tick is there; a dotted ring is still missing.</p>
+      <p class="eu-help">
+        The parts of a profile that a card shows, and where each one comes from. A green tick is there; a dotted ring is still missing. A profile's other parts
+        (its naming language, calendar, passport, ranks, cities and anthem) are read too, and go into the Markdown and the wiki infobox.
+      </p>
       <ul class="sections">
-        {#each SECTIONS as section (section)}
+        {#each CARD_SECTIONS as section (section)}
           {@const there = data.filled.includes(section)}
           {@const tool = tools[section]}
           {@const here = typed.includes(section) || (section === 'flag' && added.flag) || (section === 'arms' && added.arms)}

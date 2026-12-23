@@ -10,14 +10,14 @@ import { lineArrowRight } from '@eurth/style/line';
 import { site } from '../../eurth.config.mjs';
 import mark from '../assets/mark.svg?raw';
 import { EXAMPLES } from '../card/examples.ts';
-import { SECTIONS } from '../card/model.ts';
+import { CARD_SECTIONS, counted } from '../card/model.ts';
 import { cardArt, exampleCard } from '../site/pictures.ts';
 
 const cards = await Promise.all(
   EXAMPLES.map(async (example, index) => {
     const data = exampleCard(example.id);
     // Alternate the themes, so the page shows both.
-    return { ...example, art: await cardArt(data, { theme: index % 2 === 0 ? 'night' : 'light' }), filled: data.filled.length };
+    return { ...example, art: await cardArt(data, { theme: index % 2 === 0 ? 'night' : 'light' }), filled: counted(data).length };
   }),
 );
 ---
@@ -47,7 +47,7 @@ const cards = await Promise.all(
             <div class="eu-tile-words">
               <h2>{card.name}</h2>
               <p>
-                {card.about} {card.filled} of {SECTIONS.length} sections filled.
+                {card.about} {card.filled} of the {CARD_SECTIONS.length} sections a card shows.
               </p>
               <span class="eu-tile-go">
                 Open in the card maker <Line icon={lineArrowRight} />

@@ -132,7 +132,9 @@ export function randomProfile(random: Rng = Math.random): Record<string, unknown
   const between = (low: number, high: number): number => low + random() * (high - low);
   const logBetween = (low: number, high: number): number => Math.exp(between(Math.log(low), Math.log(high)));
   const whole = (low: number, high: number): number => Math.floor(between(low, high + 1));
-  const everything = random() < 1 / 12;
+  // One in nineteen is given everything outright; about one in thirty more comes by all ten of
+  // the sections a card counts on its own. Together: about one in twelve.
+  const everything = random() < 1 / 19;
   const has = (chance: number): boolean => everything || random() < chance;
 
   const name = `${pick(STARTS)}${pick(MIDDLES)}${pick(ENDS)}`;

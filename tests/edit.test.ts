@@ -144,7 +144,7 @@ describe('typing the facts, with no profile at all', () => {
 
   it('keeps every field in a group, and every group to one section', () => {
     expect(EDIT_GROUPS.flatMap((group) => group.fields)).toHaveLength(EDIT_FIELDS.length);
-    expect(EDIT_GROUPS.map((group) => group.section)).toEqual(['identity', 'government', 'stats', 'bank']);
+    expect(EDIT_GROUPS.map((group) => group.section)).toEqual(['identity', 'government', 'stats', 'bank', 'wiki']);
   });
 });
 

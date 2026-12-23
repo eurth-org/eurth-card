@@ -17,7 +17,7 @@
 import { CONTINENTS, NO_CONTINENT_COLOUR, arcaneStats, holoStats, trumpRows, type ContinentId, type Move, type StyleId } from './deck.ts';
 import { facts, type Fact, type FactId } from './facts.ts';
 import { group as grouped, moneyUnit } from './format.ts';
-import { SECTIONS, complete, displayName, type CardData, type Picture } from './model.ts';
+import { CARD_SECTIONS, complete, counted, displayName, type CardData, type Picture } from './model.ts';
 import { seeded, type Rng } from './random.ts';
 import { dataAddress, escape, mix } from './render.ts';
 import { hollow, seatChart } from './seats.ts';
@@ -281,8 +281,8 @@ function goldEdge(ctx: Ctx, inset: number, radius: number): void {
   );
 }
 
-/** How many of the sixteen sections the nation has, as a collector's number: "12/16". */
-const collected = (data: CardData): string => `${SECTIONS.filter((section) => data.filled.includes(section)).length}/${SECTIONS.length}`;
+/** How many of the counted sections the nation has, as a collector's number: "7/10". */
+const collected = (data: CardData): string => `${counted(data).length}/${CARD_SECTIONS.length}`;
 
 /** A small mark for the foot of a card: a star for a complete nation, a dot otherwise. */
 function rarity(ctx: Ctx, cx: number, cy: number): void {

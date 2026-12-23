@@ -20,9 +20,11 @@ interface Field {
   section: SectionName;
   /** Where the fact sits in a profile: the section's own key. */
   key: string;
-  kind: 'text' | 'number' | 'list';
+  kind: 'text' | 'number' | 'list' | 'choice';
   /** Longest text kept, or the largest number taken. */
   max: number;
+  /** For a choice: the answers it takes, as the profile writes them. */
+  options?: readonly string[];
   integer?: boolean;
   placeholder?: string;
   /** A line under the field, where the label alone leaves a question. */
@@ -47,6 +49,7 @@ export const EDIT_FIELDS = [
   { id: 'activeMilitary', label: 'Armed forces', section: 'stats', key: 'activeMilitary', kind: 'number', max: 1_000_000_000_000, integer: true, placeholder: '120,000', help: 'People in active service.' },
   { id: 'currency', label: 'Currency', section: 'bank', key: 'currency', kind: 'text', max: 80, placeholder: 'Selun' },
   { id: 'currencyCode', label: 'Currency code', section: 'bank', key: 'code', kind: 'text', max: 10, placeholder: 'TLS' },
+  { id: 'drivesOn', label: 'Drives on', section: 'wiki', key: 'drivesOn', kind: 'choice', max: 5, options: ['left', 'right'], help: 'The side of the road. It is in the Markdown and the wiki infobox, and on a card that has room for it.' },
 ] as const satisfies readonly Field[];
 
 export type EditField = (typeof EDIT_FIELDS)[number];
@@ -65,6 +68,7 @@ export const EDIT_GROUPS: readonly { section: SectionName; title: string; fields
     ['government', 'Government'],
     ['stats', 'Numbers'],
     ['bank', 'Money'],
+    ['wiki', 'Roads'],
   ] as const
 ).map(([section, title]) => ({ section, title, fields: EDIT_FIELDS.filter((field) => field.section === section) }));
 
@@ -74,6 +78,11 @@ const UNREAD = Symbol('unread');
 /** What a field makes of what was typed: a value, undefined for "emptied", or UNREAD. */
 function read(field: EditField, typed: string): string | number | string[] | undefined | typeof UNREAD {
   if (field.kind === 'text') return clean.text(typed, field.max);
+  if (field.kind === 'choice') {
+    const answer = typed.trim().toLowerCase();
+    if (!answer) return undefined;
+    return (field.options as readonly string[]).includes(answer) ? answer : UNREAD;
+  }
   if (field.kind === 'list') {
     const items = clean.list(typed.split(/[,;]/), field.max, (item) => clean.text(item, 80));
     return items.length ? items : undefined;
@@ -103,6 +112,9 @@ export function withEdits(data: CardData, edits: Edits): CardData {
   // A common name that now says the same as the name says nothing.
   if (out.commonName && out.commonName === out.name) delete out.commonName;
   if (basics && !out.filled.includes('identity')) out.filled = ['identity', ...out.filled];
+  // The side of the road is all a card shows of the wiki page: chosen away, the page no longer
+  // counts as on the card.
+  if (edits.drivesOn !== undefined && out.drivesOn === undefined) out.filled = out.filled.filter((name) => name !== 'wiki');
   return out;
 }
 
