@@ -6,6 +6,8 @@ Three parts: what comes next, what each release added (newest first), and what's
 
 ## Where to pick up
 
+**23 December 2026.** `main` holds everything, the three game styles included: Stijn had the branch `card-styles` merged for the door after five rounds on a private test version. The launch workflow deploys `main` at the door; it builds from `main` as it stood when its last run began, so a change pushed after the afternoon of the 23rd may miss the door and go out with the next push instead. Not tried: Firefox, a real phone. Open with Stijn: what A$ stands for (for the glossary), and whether the profile's GDP, kept in US dollars, is one to one with it.
+
 **28 November 2026.** The tool is built, follows the handbook as it stands in @eurth/style 1.11.0, and its checks pass. It is not deployed, and won't be until its door. A new session starts at "Next". Read `CLAUDE.md` (the brief) and `node_modules/@eurth/style/HANDBOOK.md` first; the handbook wins on everything shared.
 
 How it stands:
@@ -25,24 +27,24 @@ Waiting on Stijn:
 
 ## Next
 
-- **Branch `card-styles`, 22 December 2026: not pushed, not merged, waiting for Stijn.** Everything below is on the local branch only. A test version of the tool and a page of card examples are private artifacts for him to look at; `npm run preview` shows the same locally. Nothing goes to `main` before he says so, and the launch deploys whatever `main` holds at the door.
+- **The card styles: merged into `main` on 23 December 2026, on Stijn's word, to go out at the door.** Made on the branch `card-styles` from 21 December and shown to him round by round as a private test version before anything reached `main`. What each round changed is kept below, with what is still to do.
   - **The three game styles** ([docs/card-styles.md](docs/card-styles.md)): redrawn after his review of the first examples, and in the tool: a Card style choice, a continent picker (the wiki's seven colours), New pattern for the spell style's frame, the card tilting and turning over, each side as PNG or WebP at 1500 x 2100, and style, continent and pattern in the link. Still his: names of Eurth's own for the three (the working titles are other companies' trademarks and should not ship), and a word from hover-tilt's author on its licence (npm says MPL-2.0, GitHub says MIT).
   - **Facts typed in:** a second step, The facts, for who governs, the numbers and the money, so a card needs no file. Only the names and basics are saved to a profile; the rest lives in the card and its link.
   - **The profile file explained** in the tool, the guide and the questions.
-  - **Second round, 23 December 2026 (still not pushed):**
+  - **Second round, 23 December 2026:**
     - The three game styles sit behind a **Locked** button: one question ("Name a worldbuilding and roleplay writing community you know?"), one right answer (Eurth), a joke for every other. Nothing is stored, so it is asked again on the next visit; a link to a game card opens them without asking.
     - Every game card **arrives wrapped**, once per card and style, and opens on a press: a foil pack, a booster, a box with a lid. Each carries the Eurth yurt, as it is.
     - **Foil style:** three kinds of light, each cut to its part of the card with a mask (`src/tool/holo.ts`): beams behind the flag and arms, a hologram made of the nation's own arms, a radiant edge.
     - **Magic style:** a frame per continent (`FRAMES` in `deck-render.ts`), a silver border for Argis and a white one for Aurelia, symbols for power, toughness, keywords and the back's headings, a class line ("Nation — Noble Sage") and one witty skill per nation (`skillOf` in `deck.ts`: a handicap for the mighty, a quiet wonder for the humble).
     - **Top Trumps:** three directions were drawn (Gauges, Retro, Radar) and Stijn put one card together from them: Retro's slanted name band, Radar's tinted ground, a gauge of ten discs per row with the rating in a black disc at its end (gold for the best), and Retro's "Top facts" back. That is now the style in the tool; the three trials and their option are gone. `npm run trumps` writes `out/trumps-versions.html`, the card on every continent's colour.
     - **On a phone** the card is not pinned; once it has scrolled away a small copy waits in the corner and a tap shows it large.
-    - **Third round, 23 December 2026 (still not pushed):**
+    - **Third round, 23 December 2026:**
       - **New wrappers, drawn as pictures** (`src/card/wrapper.ts`): a sleeve with a vortex and "EURTH" at head and foot for the foil style, a dark booster with an oval of bronze and a gem for each continent for the spell style, a box with a slanted band and the six signs for the numbers style. The yurt sits in a medallion (white on eurth-blue enamel, gold rim, the nation's name around it). In the continent's colour; Eurth's blue without one. The old pack, its black tabs, its "Press to open" and the box's notch are gone.
       - **The wrapper rips** along a ragged line from top to bottom, upright or slanted, different every time (`src/tool/tear.ts`), with a pale torn rim and a few scraps. **Open it** under the card does the same.
       - **Ratings by Eurth's own tenths** (`DECILES` in `deck.ts`): a 1 is the lowest tenth of Eurth's nations, a 10 the highest, from the nations' statistics as they stood on 23 December 2026. A nation of 12.5 million is now a 3, not a 6. Life expectancy keeps a straight band: the statistics hold none yet. Read the marks again when the statistics have grown.
       - **A steps' bar that stays in view** (`src/tool/SectionBar.svelte`), as Governmint has: each step with its icon in its own colour, the current one bold and underlined in that colour. `@eurth/style` has no such bar (Governmint's is its own); worth proposing there, so the other tools get it.
       - **Save & share in three groups**: the picture (PNG, WebP, Copy picture), the link and the words, the profile file. Export's wiki pictures sit under a heading of their own.
-    - **Fourth round, 23 December 2026 (still not pushed):**
+    - **Fourth round, 23 December 2026:**
       - **The foil card can be read again.** Its light was lying flat over the words (a blend mode inside a masked element mixes with nothing); it now mixes with the card. The hologram keeps to the plate the words sit on, shows only while the card is tilted, and is a plain shield where a nation has no arms. Glitter stays off the flag and arms.
       - **Money in A$** on every card, in its words and its Markdown, once the nation has a continent. Open: what A$ stands for, for the glossary; and whether the profile's GDP (kept as US dollars) is one to one with it.
       - **Signs:** crossed swords, a shield in two halves, two people (no more paw), A$ for money, and a sign for every fact on the backs.
@@ -94,6 +96,9 @@ The first version, as it stands in the repository.
 - **Pages.** The card maker, in numbered sections; a guide to filling a profile tool by tool, with a contents column and cards drawn at each stage; a glossary of 26 terms, ten of them with a picture; and four example nations as tiles. Every picture is drawn when the site is built, by the maker's own code, and opens in the maker.
 - **A mark of its own.** A gold-edged fact card, dealt over another, flying the Eurth yurt: in front of the name on every page, and as the favicon, the home-screen icon and the mark on the sharing image.
 - **About, in Card's own words.** The About window that comes with every page (@eurth/style 1.15) says what Card does in two paragraphs written for it (`about` in `eurth.config.mjs`), where the search description stood in before. Card has no keyboard shortcuts of its own, so the window lists only the suite's two. Added on 2 December 2026.
+- **Three game styles, behind a question.** Beside the fact card: a foil card, a spell card and a hand of numbers (working titles Pokémon, Magic and Top Trumps, until Stijn names them), each with a front and a back, tilting under the pointer, in its continent's colour, and dealt in a wrapper that rips open. They wait behind one question, whose answer is Eurth. Ratings are set against Eurth's own nations, and money reads A$ once a nation has a continent.
+- **A card without a profile.** Type the facts, bring a flag and arms as files, and choose a continent; Clear starts an empty card. Save profile starts a profile file from the names and basics.
+- **Steps that stay in view.** Six numbered steps under a bar that follows the page and marks where you are; the card stays beside them on a wide screen, and waits in the corner on a phone.
 - **Link previews** use the site's generic picture: drawing one for each card costs ten times what the Workers Free plan allows.
 
 ## Not planned
