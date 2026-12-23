@@ -255,14 +255,16 @@ function pictureWindow(ctx: Ctx, x: number, y: number, w: number, h: number, bor
   }
 }
 
-/** The continent badge: two letters on white, ringed in the continent's colour. */
-function badge(ctx: Ctx, cx: number, cy: number, r: number, serif = false): void {
+/** The continent badge: two letters or the continent's sign on white, ringed in the continent's colour. */
+function badge(ctx: Ctx, cx: number, cy: number, r: number, serif = false, sign = false): void {
   if (!ctx.badge) return;
   ctx.parts.push(
     `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${WHITE}" stroke="${ctx.edge}" stroke-width="${n(r * 0.22)}"/>`,
     `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r * 1.13)}" fill="none" stroke="${INK}" stroke-width="1.5"/>`,
   );
-  text(ctx, ctx.badge, { x: cx - r, y: cy - r * 0.62, width: r * 2, size: r * 0.9, weight: 700, align: 'middle', lineHeight: 1.4, serif });
+  // The foil style shows the continent's sign and names it at the card's foot; the others its two letters.
+  if (sign && ctx.badge in ICONS) icon(ctx, ctx.badge as IconName, cx - r * 0.68, cy - r * 0.68, r * 1.36);
+  else text(ctx, ctx.badge, { x: cx - r, y: cy - r * 0.62, width: r * 2, size: r * 0.9, weight: 700, align: 'middle', lineHeight: 1.4, serif });
 }
 
 /** A complete nation: two gold lines just inside the edge, told by their shape as well. */
@@ -365,6 +367,23 @@ function holoChrome(ctx: Ctx): void {
   );
 }
 
+/**
+ * The plates of the foil style that words sit on, as x, y, width, height and corner: the front's
+ * plate for the ability and the moves, and the back's from under the name down. The light is
+ * cut to these same shapes (src/tool/holo.ts).
+ */
+export const HOLO_WORDS = { front: [38, 508, 674, 364, 18], back: [38, 118, 674, 894, 18] } as const;
+
+/** The foot of both sides of the foil card: the address on the left, the collector's number on the right. */
+function holoFoot(ctx: Ctx, y: number): void {
+  const number = collected(ctx.data);
+  const wide = ctx.measure(number, { size: 16, mono: true });
+  text(ctx, 'card.eurth.org', { x: 58, y, width: 200, size: 16, fill: INK_MUTED });
+  if (ctx.continentName) text(ctx, ctx.continentName.toUpperCase(), { x: 265, y, width: 220, size: 15, weight: 700, fill: INK_MUTED, align: 'middle', tracking: 0.1 });
+  text(ctx, number, { x: 694 - wide - 4, y, width: wide + 4, size: 16, fill: INK_MUTED, align: 'end', mono: true });
+  rarity(ctx, 694 - wide - 20, y + 11);
+}
+
 function holoFront(ctx: Ctx): void {
   const stats = holoStats(ctx.data);
   const { edge, stripe } = ctx;
@@ -372,7 +391,7 @@ function holoFront(ctx: Ctx): void {
 
   // The name plate: name, life points and badge.
   plate(ctx, 38, 36, 674, 70, 16);
-  badge(ctx, 672, 71, 25);
+  badge(ctx, 672, 71, 25, false, true);
   const right = ctx.badge ? 634 : 694;
   let nameWidth = right - 58;
   if (stats.hp !== undefined) {
@@ -391,14 +410,19 @@ function holoFront(ctx: Ctx): void {
   );
   pictureWindow(ctx, 54, 132, 642, 302, INK, 2.5);
 
-  // A slanted strip under it: what kind of nation, and where.
-  const strip = [ctx.data.government, ctx.continentName].filter(Boolean).join(' · ');
+  // A slanted strip under it: the motto. (What kind of nation it is stands on the back.) A
+  // nation without a motto keeps its kind and its continent here.
+  const strip = ctx.data.motto ? `“${ctx.data.motto}”` : [ctx.data.government, ctx.continentName].filter(Boolean).join(' · ');
   ctx.parts.push(`<path d="M78 460H694l-16 38H62z" fill="${stripe}" stroke="${edge}" stroke-width="2.5"/>`);
-  text(ctx, strip || 'A nation of Eurth', { x: 96, y: 466, width: 566, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
+  text(ctx, strip || 'A nation of Eurth', { x: 96, y: 466, width: 566, size: 20, minSize: 13, italic: true, fill: INK_MUTED, align: 'middle' });
 
-  // One plate for the ability and the moves.
-  plate(ctx, 38, 508, 674, 326, 18);
-  let y = 520;
+  // One plate for the ability and the moves. They stand in its middle, however many there are.
+  const [wx, wy, ww, wh, wr] = HOLO_WORDS.front;
+  plate(ctx, wx, wy, ww, wh, wr);
+  const moves = stats.moves.slice(0, 2);
+  const room = wh - 24 - (stats.ability ? 86 : 0);
+  const rowH = moves.length ? Math.min(150, room / moves.length) : 0;
+  let y = wy + 12 + (room - rowH * moves.length) / 2;
   if (stats.ability) {
     ctx.parts.push(rect(56, y + 6, 124, 34, INK, 'rx="17"'));
     text(ctx, 'ABILITY', { x: 56, y: y + 8, width: 124, size: 17, weight: 700, fill: WHITE, align: 'middle', tracking: 0.08 });
@@ -406,9 +430,6 @@ function holoFront(ctx: Ctx): void {
     text(ctx, stats.ability.reason, { x: 56, y: y + 46, width: 640, size: 20, minSize: 15, fill: INK_MUTED });
     y += 86;
   }
-  // The moves share the room down to the plate's foot, so one move sits as well as two.
-  const moves = stats.moves.slice(0, 2);
-  const rowH = moves.length ? Math.min(124, (826 - y) / moves.length) : 0;
   for (const [index, move] of moves.entries()) {
     if (index > 0 || stats.ability) ctx.parts.push(`<line x1="56" y1="${n(y)}" x2="694" y2="${n(y)}" stroke="${edge}" stroke-width="2"/>`);
     const tokens = Math.max(1, Math.min(3, Math.ceil(move.damage / 34)));
@@ -420,23 +441,20 @@ function holoFront(ctx: Ctx): void {
     y += rowH;
   }
   if (!moves.length && !stats.ability) {
-    text(ctx, 'Its numbers are still to come: give it a population, an economy or an army.', { x: 70, y: 620, width: 610, size: 24, maxLines: 3, fill: INK_MUTED, align: 'middle' });
+    text(ctx, 'Its numbers are still to come: give it a population, an economy or an army.', { x: 70, y: 640, width: 610, size: 24, maxLines: 3, fill: INK_MUTED, align: 'middle' });
   }
 
   // Three figures in boxes along the foot.
   const cells = stats.foot.slice(0, 3);
   cells.forEach((cell, index) => {
     const x = 38 + index * 228;
-    ctx.parts.push(rect(x, 844, 218, 70, WHITE, `rx="12" stroke="${edge}" stroke-width="2.5"`));
-    text(ctx, cell.label.toUpperCase(), { x, y: 850, width: 218, size: 15, fill: INK_MUTED, align: 'middle', tracking: 0.08 });
-    text(ctx, cell.value, { x: x + 8, y: 873, width: 202, size: 23, minSize: 15, weight: 700, align: 'middle' });
+    ctx.parts.push(rect(x, 882, 218, 70, WHITE, `rx="12" stroke="${edge}" stroke-width="2.5"`));
+    text(ctx, cell.label.toUpperCase(), { x, y: 888, width: 218, size: 15, fill: INK_MUTED, align: 'middle', tracking: 0.08 });
+    text(ctx, cell.value, { x: x + 8, y: 911, width: 202, size: 23, minSize: 15, weight: 700, align: 'middle' });
   });
-  // The motto and the collector's line share the last plate.
-  plate(ctx, 38, 924, 674, 88, 16, stripe);
-  if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 58, y: 932, width: 634, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
-  rarity(ctx, 66, 988);
-  text(ctx, collected(ctx.data), { x: 84, y: 977, width: 120, size: 16, fill: INK_MUTED, mono: true });
-  text(ctx, 'card.eurth.org', { x: 394, y: 977, width: 300, size: 16, fill: INK_MUTED, align: 'end' });
+  // The last plate: where the card is from, and its collector's number.
+  plate(ctx, 38, 962, 674, 50, 14, stripe);
+  holoFoot(ctx, 977);
   goldEdge(ctx, 8, 30);
 }
 
@@ -570,6 +588,21 @@ export const ICONS = {
   city: '<path fill-rule="evenodd" d="M3 22V9l6-4v5h4V3l8 4v15zM6 12v2h2v-2zm0 4v2h2v-2zm10-6v2h2v-2zm0 4v2h2v-2zm-5 2v2h2v-2z"/>',
   calendar: '<path fill-rule="evenodd" d="M7 2v2H4a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-3V2h-2v2H9V2zM5 9h14v10H5z"/>',
   music: '<path d="M9 3l11-2v14.5a3.5 3.5 0 1 1-2-3.200V6.400l-7 1.300V18.500a3.5 3.5 0 1 1-2-3.200z"/>',
+  // One sign for each continent of Eurth, after what its name means.
+  // Alharu, "hot": a flame.
+  AL: '<path fill-rule="evenodd" d="M12.6 1.500c.7 3.600 5.900 6.300 5.900 12a6.500 6.500 0 0 1-13 0c0-2.400 1-4.300 2.500-5.900.3 1.700 1 2.700 2 3.100-.5-3.500.4-6.700 2.600-9.200zM12 13.200c-1.500 1.600-2.300 2.900-2.300 4.200a2.300 2.300 0 0 0 4.600 0c0-1.300-.8-2.600-2.300-4.200z"/>',
+  // Antargis, round the South Pole: a snowflake.
+  AN: '<g transform="rotate(0 12 12)"><path d="M11.1 2h1.800v10h-1.800z"/><path d="M12 7.900L9.100 5l1.200-1.200L12 5.500l1.700-1.700L14.900 5z"/></g><g transform="rotate(60 12 12)"><path d="M11.1 2h1.800v10h-1.800z"/><path d="M12 7.900L9.100 5l1.200-1.200L12 5.500l1.700-1.700L14.900 5z"/></g><g transform="rotate(120 12 12)"><path d="M11.1 2h1.800v10h-1.800z"/><path d="M12 7.900L9.100 5l1.200-1.200L12 5.500l1.700-1.700L14.900 5z"/></g><g transform="rotate(180 12 12)"><path d="M11.1 2h1.800v10h-1.800z"/><path d="M12 7.900L9.100 5l1.200-1.200L12 5.500l1.700-1.700L14.900 5z"/></g><g transform="rotate(240 12 12)"><path d="M11.1 2h1.800v10h-1.800z"/><path d="M12 7.900L9.100 5l1.200-1.200L12 5.500l1.700-1.700L14.900 5z"/></g><g transform="rotate(300 12 12)"><path d="M11.1 2h1.800v10h-1.800z"/><path d="M12 7.900L9.100 5l1.200-1.200L12 5.500l1.700-1.700L14.900 5z"/></g>',
+  // Argis, "white", the northernmost: a mountain under snow.
+  AR: '<path d="M12 2.500l3.100 5.600-1.800 1.500L12 8.300l-1.300 1.300-1.800-1.500z"/><path d="M7.900 9.900l2.800 2.200L12 10.800l1.300 1.300 2.800-2.200L22.500 21.500h-21z"/>',
+  // Aurelia, "golden": the sun.
+  AU: '<circle cx="12" cy="12" r="4.700"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(0 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(45 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(90 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(135 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(180 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(225 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(270 12 12)"/><rect x="10.9" y="1.2" width="2.2" height="4.4" rx="1.1" transform="rotate(315 12 12)"/>',
+  // Europa, "land of the father", the old wurld: a column.
+  EU: '<path d="M4.500 2.500h15v2.200c0 1.200-.9 2.100-2.100 2.100H6.600c-1.200 0-2.100-.9-2.100-2.100z"/><path fill-rule="evenodd" d="M7.500 8.300h9v9.400h-9zM10 9.800v6.400h1.200V9.800zm2.800 0v6.400H14V9.800z"/><path d="M6 19.200h12v1.300h1.500v2h-15v-2H6z"/>',
+  // Marenesia, "sea islands": an island and its palm.
+  MA: '<path d="M1.500 21.500c2.200-3.400 5.800-5 10.500-5s8.300 1.600 10.500 5z"/><path d="M11 17c.4-2.900.2-5.500-.7-8l1.700-.6c1 2.800 1.300 5.600.9 8.600z"/><path d="M11.300 9.300C9.300 6.800 6.300 6.300 3.300 8.300c2.700-.4 5 .3 7.400 2.200zM11.600 9.300c1.800-2.600 4.800-3.300 7.900-1.600-2.700-.2-5 .7-7.200 2.700zM11.200 8.900C9.900 6 10.700 3.500 13.600 1.800c-1.300 2.100-1.600 4.300-.8 6.800zM11.800 9.600c2.700-.9 5 .1 6.400 2.800-2-1.300-4-1.700-6.200-1.200zM11 9.800c-2.600-.6-4.700.6-5.900 3.300 1.900-1.400 3.800-1.900 5.900-1.600z"/>',
+  // Thalassa, "sea", whose islanders sailed it: a boat under sail.
+  TH: '<path d="M12.800 2v12.500H5.300zM14.300 5.500l5.200 9h-5.200zM2.500 16h19l-2.600 3.700H5.100z"/><path d="M2 21.300c1.700 0 1.700-1 3.300-1s1.700 1 3.400 1 1.700-1 3.300-1 1.700 1 3.300 1 1.700-1 3.400-1 1.600 1 3.300 1v1.200c-1.700 0-1.700-1-3.300-1s-1.700 1-3.400 1-1.600-1-3.300-1-1.700 1-3.300 1-1.700-1-3.400-1-1.600 1-3.300 1z"/>',
 } as const;
 type IconName = keyof typeof ICONS;
 
@@ -786,7 +819,7 @@ function arcaneFront(ctx: Ctx): void {
       `<line x1="170" y1="${n(y + 10)}" x2="580" y2="${n(y + 10)}" stroke="${INK_MUTED}" stroke-width="1"/>`,
       `<path d="M375 ${n(y + 4)}l7 6-7 6-7-6z" fill="${INK_MUTED}"/>`,
     );
-    y += 26 + text(ctx, `“${ctx.data.motto}”`, { x: left, y: y + 26, width, size: 25, minSize: 17, maxLines: Math.max(1, Math.floor((floor - y - 26) / 33)), italic: true, fill: INK_MUTED, serif: true });
+    y += 26 + text(ctx, `“${ctx.data.motto}”`, { x: left, y: y + 26, width, size: 25, minSize: 17, maxLines: Math.max(1, Math.floor((floor - y - 26) / 33)), italic: true, fill: INK_MUTED, align: 'middle', serif: true });
   }
   // A short text stands in the middle of the box, as on a card with few rules, not at its top
   // with a hole under it.
@@ -919,6 +952,9 @@ function trumpsFront(ctx: Ctx): void {
   goldEdge(ctx, 8, 26);
 }
 
+/** Names too long for the narrow column of "Did you know?", cut short. */
+const SHORT_LABEL: Readonly<Partial<Record<FactId, string>>> = { headOfGovernment: 'Head of gov.' };
+
 const restFacts = (data: CardData) => facts(data).filter((fact) => !ON_FRONT.includes(fact.id));
 
 /** "Top facts": the best card to play, "Did you know?", the years on flags, the seats as a bar. */
@@ -951,7 +987,7 @@ function trumpsBack(ctx: Ctx): void {
     rest.forEach((fact, index) => {
       const fy = y + 56 + index * 36;
       ctx.parts.push(`<polygon points="${starPoints(70, fy + 14, 9, 4)}" fill="${edge}"/>`);
-      text(ctx, `${fact.label}:`, { x: 90, y: fy, width: 212, size: 21, minSize: 16, fill: INK_MUTED });
+      text(ctx, `${SHORT_LABEL[fact.id] ?? fact.label}:`, { x: 90, y: fy, width: 212, size: 21, minSize: 16, fill: INK_MUTED });
       text(ctx, fact.value, { x: 310, y: fy, width: 380, size: 21, minSize: 15, weight: 700 });
     });
     y += h + 16;
@@ -1039,7 +1075,7 @@ function back(ctx: Ctx, style: StyleId): void {
     const frame = arcaneChrome(ctx);
     parchment(ctx, frame.box, 46, 46, 658, 940);
     if (frame.rivets) rivets(ctx, 46, 46, 658, 940, 16);
-    arcaneFoot(ctx, frame, ctx.continentName ?? '');
+    arcaneFoot(ctx, frame, [ctx.continentName, collected(data)].filter(Boolean).join(' · '));
     badge(ctx, 648, 96, 26, true);
     text(ctx, displayName(data), { x: 84, y: 70, width: 520, size: 38, minSize: 24, weight: 700, serif: true });
     y = 140;
@@ -1047,8 +1083,8 @@ function back(ctx: Ctx, style: StyleId): void {
   } else if (style === 'holo') {
     holoChrome(ctx);
     plate(ctx, 38, 36, 674, 976, 18);
-    text(ctx, 'card.eurth.org', { x: 394, y: 977, width: 300, size: 16, fill: INK_MUTED, align: 'end' });
-    badge(ctx, 668, 84, 28);
+    holoFoot(ctx, 977);
+    badge(ctx, 668, 84, 28, false, true);
     text(ctx, displayName(data), { x: 60, y: 60, width: 560, size: 38, minSize: 24, weight: 700 });
     y = 126;
     bottom = 958;
@@ -1101,12 +1137,26 @@ function back(ctx: Ctx, style: StyleId): void {
 
   if (data.timeline?.events.length && y < bottom - 160) {
     heading((data.timeline.title ?? 'History').toUpperCase(), 'history');
+    // The years down a line: a dot for each, the year before it and what happened after it.
+    const line = ctx.parts.length;
+    const dots: number[] = [];
     for (const event of data.timeline.events) {
       if (y > bottom - 120) break;
-      text(ctx, String(event.year), { x: 60, y, width: 96, size: 22, weight: 700, mono: true });
-      y += Math.max(30, text(ctx, event.title, { x: 164, y, width: 500, size: 22, maxLines: 2, serif })) + 4;
+      dots.push(y + 14);
+      ctx.parts.push(`<circle cx="150" cy="${n(y + 14)}" r="8" fill="${WHITE}" stroke="${INK}" stroke-width="2.5"/>`, `<circle cx="150" cy="${n(y + 14)}" r="3.5" fill="${edge}"/>`);
+      text(ctx, String(event.year), { x: 60, y, width: 72, size: 22, minSize: 14, weight: 700, align: 'end', mono: true });
+      y += Math.max(30, text(ctx, event.title, { x: 174, y, width: 516, size: 22, maxLines: 2, serif })) + 8;
     }
-    y += 10;
+    // The line runs on a little past the last year when there is more history than room.
+    const more = dots.length < data.timeline.events.length;
+    const from = dots[0] ?? y;
+    const to = dots[dots.length - 1] ?? y;
+    ctx.parts.splice(
+      line,
+      0,
+      `<path d="M150 ${n(from)}V${n(to)}" stroke="${edge}" stroke-width="3.5" stroke-linecap="round"/>${more ? `<path d="M150 ${n(to + 12)}v16" stroke="${edge}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 7"/>` : ''}`,
+    );
+    y += more ? 16 : 4;
   }
 
   // The facts the front has no room for, as tiles. They grow with the room there is, so a
@@ -1117,7 +1167,7 @@ function back(ctx: Ctx, style: StyleId): void {
     const gap = 10;
     const shown = rest.slice(0, Math.floor((bottom - y + gap) / (72 + gap)) * 2);
     const rows = Math.ceil(shown.length / 2);
-    const tileH = Math.max(72, Math.min(98, (bottom - y - (rows - 1) * gap) / rows));
+    const tileH = Math.max(72, Math.min(124, (bottom - y - (rows - 1) * gap) / rows));
     y += factTiles(ctx, shown, 60, y, 630, tileH, serif) + 4;
   }
 

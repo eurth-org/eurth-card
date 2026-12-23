@@ -35,3 +35,8 @@ Every numbered point from the reviews, and the release that did it. The releases
 | 29 | "Weird sub header placement and styling" (Stijn, 23 December 2026): groups of fields under a rule and a small heading in capitals | on `main`, out at the door (24 December 2026) |
 | 30 | "Weird text alignment" in In the profile (Stijn, 23 December 2026): three columns, the last set right and never broken | on `main`, out at the door (24 December 2026) |
 | 31 | "Impossibly tiny preview" (Stijn, 23 December 2026): the corner copy of the card on a phone is under half the screen wide | on `main`, out at the door (24 December 2026) |
+| 32 | Pokémon: "Put the motto where the 'parliamentary republic' is right now"; "move URL to the left, and always have 8/16 on the right"; "be sure to prevent text overflow"; "show the years with a neat and nice timeline" (Stijn, 23 December 2026) | on `main`, out at the door (24 December 2026) |
+| 33 | Pokémon: "our example shield has three stars and a chevron. This isn't visible in the hologram shield"; "background corner looks square, something else bleeds through" (Stijn, 23 December 2026) | on `main`, out at the door (24 December 2026) |
+| 34 | Pokémon: "could we have icons per continent of Eurth?" (Stijn, 23 December 2026): seven signs, after what each continent's name means | on `main`, out at the door (24 December 2026) |
+| 35 | Magic: "center-align the motto in the middle", "put the 8/16 score in the bottom-right", the same timeline on the back (Stijn, 23 December 2026) | on `main`, out at the door (24 December 2026) |
+| 36 | Top Trumps: "'Head of government' looks very cramped on mobile. Perhaps abbreviate this to 'Head of gov.'" (Stijn, 23 December 2026) | on `main`, out at the door (24 December 2026) |

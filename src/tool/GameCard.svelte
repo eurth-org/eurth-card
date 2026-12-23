@@ -238,9 +238,12 @@
     height: 100%;
   }
 
+  /* Each layer of light keeps to the card's round corners itself: the side's own clipping
+     does not always hold once the card is turned in space, and light would show past a corner. */
   .side > span {
     position: absolute;
     inset: 0;
+    border-radius: 4.8% / 3.4%;
     pointer-events: none;
   }
 
@@ -303,7 +306,7 @@
     background-image: repeating-linear-gradient(calc(125deg + (var(--x) - 0.5) * 70deg), var(--soft));
     background-size: 90% 90%;
     background-position: calc(var(--x) * 140%) calc(var(--y) * 140%);
-    opacity: calc(var(--on) * 0.58);
+    opacity: calc(var(--on) * 0.64);
   }
 
   /* The edge: a fine criss-cross that throws every colour back. */

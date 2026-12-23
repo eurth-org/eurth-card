@@ -10,7 +10,11 @@ export function browserMeasure(sans: string, mono: string): Measure | undefined 
   if (!context) return undefined;
   const seen = new Map<string, number>();
   return (text, { size, weight = 400, mono: isMono = false, tracking = 0 }) => {
-    const font = `${weight} 100px ${isMono ? mono : sans}`;
+    // A device's own font is set wider, letter by letter, the smaller it is drawn, and the card
+    // is shown at about half its size. So a line is measured near the size it will be seen at,
+    // and never comes out wider on the card than it was measured here.
+    const at = Math.max(8, Math.min(100, Math.round(size * 0.45)));
+    const font = `${weight} ${at}px ${isMono ? mono : sans}`;
     const key = `${font}|${text}`;
     let width = seen.get(key);
     if (width === undefined) {
@@ -19,7 +23,7 @@ export function browserMeasure(sans: string, mono: string): Measure | undefined 
       width = context.measureText(text).width;
       seen.set(key, width);
     }
-    // Measured once at 100px and scaled, with a hair to spare for rounding in the drawing.
-    return (width / 100) * size * 1.01 + Array.from(text).length * tracking * size;
+    // Scaled to the size asked for, with a hair to spare for rounding in the drawing.
+    return (width / at) * size * 1.01 + Array.from(text).length * tracking * size;
   };
 }
