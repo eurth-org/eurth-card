@@ -164,13 +164,17 @@ ${glints.map(([x, y, r]) => glint(x, y, r)).join('')}
 ${medallion(options, CX, CY, 176)}`;
 }
 
+/** The gems from left to right, with Europa in the middle (Stijn's order, 23 December 2026). */
+export const GEM_ORDER: readonly ContinentId[] = ['AR', 'AL', 'AU', 'EU', 'MA', 'TH', 'AN'];
+
 /** The spell style's booster: dark stone, an oval of bronze, the word in a book face, and a gem for each continent. */
 function booster(options: WrapperOptions, tint: string): string {
   const stone = mix(tint, '#1c130c', 0.66);
   const my = 548;
   // Seven gems on an arc under the medallion, one for each continent. The nation's own is larger
   // and lit: told apart by its size and its halo, not by its colour alone.
-  const gems = CONTINENTS.map((continent, index) => {
+  const gems = GEM_ORDER.map((id, index) => {
+    const continent = CONTINENTS.find((entry) => entry.id === id) ?? CONTINENTS[0];
     const [x, y] = at(CX, my, 232, 144 - index * 18);
     const own = continent.id === options.continent;
     const r = own ? 23 : 14;

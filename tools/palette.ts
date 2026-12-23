@@ -3,11 +3,11 @@
 // engine in src/card holds no colours.
 
 import type { Theme } from '../src/card/render.ts';
-import type { ThemeId } from '../src/card/formats.ts';
+import type { FixedTheme } from '../src/card/formats.ts';
 
 const fonts = { sans: 'system-ui, Arial, sans-serif', mono: 'ui-monospace, Menlo, monospace' };
 
-export const PALETTES: Readonly<Record<ThemeId, Theme>> = {
+export const PALETTES: Readonly<Record<FixedTheme, Theme>> = {
   // space, parchment, ink-muted, line-strong; the kit has no gold yet, so caution-text stands in.
   night: { ground: '#030303', text: '#fcf6e1', muted: '#bac1b5', line: '#798c88', gold: '#ffc673', ...fonts },
   // paper, charcoal, ink-muted, line-strong.

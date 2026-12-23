@@ -10,7 +10,7 @@ import {
   DEFAULT_THEME,
   FORMATS,
   LAYOUTS,
-  THEMES,
+  THEME_CHOICES,
   formatOf,
   layoutOf,
   themeOf,
@@ -18,7 +18,9 @@ import {
   type LayoutId,
   type ThemeId,
 } from './formats.ts';
+import { DEFAULT_CUSTOM, colourOf } from './custom.ts';
 import { CONTINENTS, STYLES, continentOf, styleOf, type CardStyle, type ContinentId } from './deck.ts';
+import { moneyUnit } from './format.ts';
 import { SECTIONS, type CardData, type SectionName } from './model.ts';
 import { readCard } from './read.ts';
 
@@ -48,6 +50,10 @@ export interface CardState {
   continent?: ContinentId;
   /** The number that picks the pattern of a game card's frame. */
   pattern?: number;
+  /** The card's own colour, "#rrggbb", where the theme is "custom". */
+  custom?: string;
+  /** The unit a nation without a continent counts its money in, where it isn't dollars. */
+  unit?: string;
 }
 
 /** The largest pattern number a link carries. */
@@ -121,19 +127,23 @@ export function pack(state: CardState): Packed {
   // Which sections were filled, one bit each, in the order of SECTIONS.
   const filled = SECTIONS.reduce((bits, name, index) => (data.filled.includes(name) ? bits | (1 << index) : bits), 0);
   if (filled) out.x = filled;
-  const options = [
+  const options: (number | string)[] = [
     FORMATS.findIndex((entry) => entry.id === state.format),
     LAYOUTS.findIndex((entry) => entry.id === state.layout),
-    THEMES.findIndex((entry) => entry.id === state.theme),
+    THEME_CHOICES.findIndex((entry) => entry.id === state.theme),
   ];
   // The game styles came later: a link made before them has three numbers here, and reads on.
   options.push(
     state.style && state.style !== 'fact' ? STYLES.findIndex((entry) => entry.id === state.style) + 1 : 0,
     state.continent ? CONTINENTS.findIndex((entry) => entry.id === state.continent) + 1 : 0,
     state.pattern ?? 0,
+    // A colour of the card's own and a unit of money came later still: a hex colour without its
+    // hash, and the unit as typed.
+    state.theme === 'custom' ? (colourOf(state.custom) ?? DEFAULT_CUSTOM).slice(1) : 0,
+    moneyUnit(state.unit) ?? 0,
   );
   while (options.length > 3 && options[options.length - 1] === 0) options.pop();
-  if (options.some((index) => index > 0)) out.o = options;
+  if (options.some((entry) => entry !== 0)) out.o = options;
   return out;
 }
 
@@ -225,14 +235,14 @@ export function unpack(value: unknown): CardState | null {
     data,
     format: formatOf(pick(FORMATS, options[0])).id,
     layout: layoutOf(pick(LAYOUTS, options[1])),
-    theme: themeOf(pick(THEMES, options[2])),
+    theme: themeOf(pick(THEME_CHOICES, options[2])),
     ...moreOf(options),
   };
 }
 
 /** The style, continent and pattern a link names, each only where it names a real one. */
-function moreOf(options: unknown[]): Pick<CardState, 'style' | 'continent' | 'pattern'> {
-  const out: Pick<CardState, 'style' | 'continent' | 'pattern'> = {};
+function moreOf(options: unknown[]): Pick<CardState, 'style' | 'continent' | 'pattern' | 'custom' | 'unit'> {
+  const out: Pick<CardState, 'style' | 'continent' | 'pattern' | 'custom' | 'unit'> = {};
   const index = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) ? value : 0);
   const style = styleOf(STYLES[index(options[3]) - 1]?.id);
   if (style !== 'fact') out.style = style;
@@ -240,6 +250,10 @@ function moreOf(options: unknown[]): Pick<CardState, 'style' | 'continent' | 'pa
   if (continent) out.continent = continent.id;
   const pattern = clean.number(options[5], 1, MAX_PATTERN, { integer: true });
   if (pattern !== undefined) out.pattern = pattern;
+  const custom = colourOf(typeof options[6] === 'string' ? `#${options[6]}` : undefined);
+  if (custom) out.custom = custom;
+  const unit = moneyUnit(options[7]);
+  if (unit) out.unit = unit;
   return out;
 }
 

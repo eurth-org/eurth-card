@@ -35,12 +35,33 @@ export function count(value: number): string {
   return group(Math.round(value));
 }
 
+/** The sign Eurth's nations count in: the Adapton Solidus. */
+export const EURTH_MONEY = 'A$';
+
 /**
- * Money: "$512 billion", "$41,026". A nation with a continent is a nation of Eurth, and Eurth
- * counts in A$: "A$512 billion".
+ * Money: "$512 billion", "$41,026", "A$512 billion". A unit that ends in a letter stands apart
+ * from the number: "kr 512 billion".
  */
-export function money(amount: number, onEurth = false): string {
-  return `${onEurth ? 'A$' : '$'}${count(amount)}`;
+export function money(amount: number, sign = '$'): string {
+  return `${sign}${/\p{L}$/u.test(sign) ? ' ' : ''}${count(amount)}`;
+}
+
+/**
+ * A currency unit someone typed: up to six letters, currency signs and full stops, or undefined
+ * for anything else. Nothing that could turn into markup gets through.
+ */
+export function moneyUnit(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const unit = value.normalize('NFC').trim();
+  return /^[\p{L}\p{Sc}.]{1,6}$/u.test(unit) ? unit : undefined;
+}
+
+/**
+ * The sign a card's sums are written with. A nation with a continent is a nation of Eurth and
+ * always counts in A$; any other counts in the unit typed for it, or in dollars.
+ */
+export function signOf(data: { onEurth?: boolean | undefined; moneyUnit?: string | undefined }): string {
+  return data.onEurth ? EURTH_MONEY : (moneyUnit(data.moneyUnit) ?? '$');
 }
 
 /** "148,300 km²". */

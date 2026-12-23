@@ -241,9 +241,12 @@ describe('drawing', () => {
     expect(renderDeck(full, { style: 'holo', side: 'back' }).pictures).toEqual([]);
   });
 
-  it('names the continent in letters, not only in colour', () => {
-    const drawn = renderDeck(examples[0]!, { style: 'trumps', side: 'front', continent: 'MA' });
-    expect(drawn.svg).toContain('>MA</text>');
+  it('names the continent in letters on the back, and by its name for a screen reader, not only in colour', () => {
+    const back = renderDeck(examples[0]!, { style: 'trumps', side: 'back', continent: 'MA' });
+    expect(back.svg).toContain('>MA</text>');
+    // The front carries the continent's sign: a shape, and its name in the picture's label.
+    const front = renderDeck(examples[0]!, { style: 'trumps', side: 'front', continent: 'MA' });
+    expect(front.svg).toContain('Marenesia');
   });
 
   it('escapes everything a profile says', () => {

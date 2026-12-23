@@ -16,7 +16,7 @@
 
 import { CONTINENTS, NO_CONTINENT_COLOUR, arcaneStats, holoStats, trumpRows, type ContinentId, type Move, type StyleId } from './deck.ts';
 import { facts, type Fact, type FactId } from './facts.ts';
-import { group as grouped } from './format.ts';
+import { group as grouped, moneyUnit } from './format.ts';
 import { SECTIONS, complete, displayName, type CardData, type Picture } from './model.ts';
 import { seeded, type Rng } from './random.ts';
 import { dataAddress, escape, mix } from './render.ts';
@@ -88,8 +88,12 @@ export function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
-/** Ink or white, whichever shows better on a colour: for the symbol on a token. */
-const on = (colour: string): string => (contrast(INK, colour) >= contrast(WHITE, colour) ? INK : WHITE);
+/**
+ * The colour of a symbol on a token: white wherever white shows well enough (3 to 1, what a
+ * sign needs), and ink on the pale colours. By the numbers ink edges out white on a strong red,
+ * but to the eye the white sign is the clearer one there.
+ */
+const on = (colour: string): string => (contrast(WHITE, colour) >= 3 ? WHITE : INK);
 
 /** What a card makes of its continent's colour. */
 export interface Palette {
@@ -256,16 +260,21 @@ function pictureWindow(ctx: Ctx, x: number, y: number, w: number, h: number, bor
 }
 
 /** The continent badge: two letters or the continent's sign on white, ringed in the continent's colour. */
-function badge(ctx: Ctx, cx: number, cy: number, r: number, serif = false, sign = false): void {
+function badge(ctx: Ctx, cx: number, cy: number, r: number, serif = false, sign = false, swapped: Readonly<Record<string, string>> = {}): void {
   if (!ctx.badge) return;
   ctx.parts.push(
     `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${WHITE}" stroke="${ctx.edge}" stroke-width="${n(r * 0.22)}"/>`,
     `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r * 1.13)}" fill="none" stroke="${INK}" stroke-width="1.5"/>`,
   );
-  // The foil style shows the continent's sign and names it at the card's foot; the others its two letters.
-  if (sign && ctx.badge in ICONS) icon(ctx, ctx.badge as IconName, cx - r * 0.68, cy - r * 0.68, r * 1.36);
+  // On every style the front shows the continent's sign and the back its two letters, in the
+  // same place on both sides. A card with no continent has no badge at all.
+  const name = swapped[ctx.badge] ?? ctx.badge;
+  if (sign && name in ICONS) icon(ctx, name as IconName, cx - r * 0.68, cy - r * 0.68, r * 1.36);
   else text(ctx, ctx.badge, { x: cx - r, y: cy - r * 0.62, width: r * 2, size: r * 0.9, weight: 700, align: 'middle', lineHeight: 1.4, serif });
 }
+
+/** On the spell style Marenesia carries the boat and Thalassa the island (Stijn, 23 December 2026). */
+const SPELL_SIGNS = { MA: 'TH', TH: 'MA' } as const;
 
 /** A complete nation: two gold lines just inside the edge, told by their shape as well. */
 function goldEdge(ctx: Ctx, inset: number, radius: number): void {
@@ -374,14 +383,19 @@ function holoChrome(ctx: Ctx): void {
  */
 export const HOLO_WORDS = { front: [38, 508, 674, 364, 18], back: [38, 118, 674, 894, 18] } as const;
 
-/** The foot of both sides of the foil card: the address on the left, the collector's number on the right. */
-function holoFoot(ctx: Ctx, y: number): void {
+/**
+ * The foot of a card, the same on both of its sides: the address on the left, the collector's
+ * number on the right with its dot or star, and (where asked) the continent's name between them.
+ */
+function foot(ctx: Ctx, left: number, right: number, y: number, continent = false): void {
   const number = collected(ctx.data);
   const wide = ctx.measure(number, { size: 16, mono: true });
-  text(ctx, 'card.eurth.org', { x: 58, y, width: 200, size: 16, fill: INK_MUTED });
-  if (ctx.continentName) text(ctx, ctx.continentName.toUpperCase(), { x: 265, y, width: 220, size: 15, weight: 700, fill: INK_MUTED, align: 'middle', tracking: 0.1 });
-  text(ctx, number, { x: 694 - wide - 4, y, width: wide + 4, size: 16, fill: INK_MUTED, align: 'end', mono: true });
-  rarity(ctx, 694 - wide - 20, y + 11);
+  text(ctx, 'card.eurth.org', { x: left, y, width: 200, size: 16, fill: INK_MUTED });
+  if (continent && ctx.continentName) {
+    text(ctx, ctx.continentName.toUpperCase(), { x: (left + right) / 2 - 110, y, width: 220, size: 15, weight: 700, fill: INK_MUTED, align: 'middle', tracking: 0.1 });
+  }
+  text(ctx, number, { x: right - wide - 4, y, width: wide + 4, size: 16, fill: INK_MUTED, align: 'end', mono: true });
+  rarity(ctx, right - wide - 20, y + 11);
 }
 
 function holoFront(ctx: Ctx): void {
@@ -454,7 +468,7 @@ function holoFront(ctx: Ctx): void {
   });
   // The last plate: where the card is from, and its collector's number.
   plate(ctx, 38, 962, 674, 50, 14, stripe);
-  holoFoot(ctx, 977);
+  foot(ctx, 58, 694, 977, true);
   goldEdge(ctx, 8, 30);
 }
 
@@ -466,10 +480,20 @@ function holoFront(ctx: Ctx): void {
 const inFrame = (x: number, y: number): boolean => x < 110 || x > 640 || y < 62 || y > 880 || (y > 100 && y < 210) || (y > 420 && y < 560);
 
 /**
- * A natural pattern for the frame, from a number: leaves, veins, ripples, pebbles or bark.
+ * A natural pattern for the frame, from a number. There are thirteen kinds (PATTERN_KINDS):
+ * leaves, veins, ripples, pebbles, bark, honeycomb, diamonds as on a snake's back, fish scales,
+ * waves, a night sky, crystal, reeds woven in a herringbone, and shells.
  * Drawn in a darker and a lighter tone of the continent's colour. The same number always
  * gives the same pattern, so a card keeps its frame from one visit to the next.
  */
+export const PATTERN_KINDS = ['leaves', 'veins', 'ripples', 'pebbles', 'bark', 'honeycomb', 'diamonds', 'scales', 'waves', 'stars', 'crystal', 'herringbone', 'shells'] as const;
+
+/** Which kind of pattern a number draws; without a number, the kind the nation's name picks. */
+export function patternKind(seed: number | undefined, name = ''): (typeof PATTERN_KINDS)[number] {
+  const from = Number.isFinite(seed) ? Math.abs(Math.trunc(seed as number)) : seedOf(name);
+  return PATTERN_KINDS[Math.floor(seeded(from)() * PATTERN_KINDS.length)] ?? 'leaves';
+}
+
 function naturalPattern(tint: string, seed: number, everywhere = false): string {
   const random: Rng = seeded(seed);
   const between = (low: number, high: number): number => low + random() * (high - low);
@@ -477,7 +501,7 @@ function naturalPattern(tint: string, seed: number, everywhere = false): string 
   const light = mix(tint, WHITE, 0.45);
   const show = (x: number, y: number): boolean => everywhere || inFrame(x, y);
   const out: string[] = [];
-  const kind = Math.floor(random() * 5);
+  const kind = Math.floor(random() * PATTERN_KINDS.length);
   if (kind === 0) {
     // Leaves: small pointed ovals with a midrib, lying every which way.
     for (let index = 0; index < 900; index++) {
@@ -530,7 +554,7 @@ function naturalPattern(tint: string, seed: number, everywhere = false): string 
         );
       }
     }
-  } else {
+  } else if (kind === 4) {
     // Bark: long wavering grooves running down the card.
     for (let gx = 12; gx < 750; gx += between(7, 13)) {
       if (!everywhere && gx > 80 && gx < 668) {
@@ -543,6 +567,112 @@ function naturalPattern(tint: string, seed: number, everywhere = false): string 
       let path = `M${n(gx)} 20`;
       for (let y = 20; y < 1010; y += 90) path += `q${n(between(-7, 7))} 45 0 90`;
       out.push(`<path d="${path}" fill="none" stroke="${random() < 0.6 ? dark : light}" stroke-opacity="0.55" stroke-width="${n(between(1, 3.5))}"/>`);
+    }
+  } else if (kind === 5) {
+    // Honeycomb: six-sided cells side by side, some of them full.
+    const r = between(17, 23);
+    const across = r * Math.sqrt(3);
+    for (let row = 0, y = 10; y < 1050; row++, y += r * 1.5) {
+      for (let x = row % 2 ? across / 2 : 0; x < 760; x += across) {
+        if (!show(x, y)) continue;
+        const points = Array.from({ length: 6 }, (_, corner) => `${n(x + (r - 2) * Math.sin((Math.PI / 3) * corner))},${n(y - (r - 2) * Math.cos((Math.PI / 3) * corner))}`).join(' ');
+        const full = random();
+        out.push(`<polygon points="${points}" fill="${full < 0.5 ? light : dark}" fill-opacity="${n(full < 0.3 ? 0.5 : 0.12)}" stroke="${dark}" stroke-opacity="0.6" stroke-width="2"/>`);
+      }
+    }
+  } else if (kind === 6) {
+    // Diamonds, as down a snake's back: upright lozenges, each with a smaller one inside.
+    const w = between(34, 46);
+    const h = w * between(1.4, 1.8);
+    for (let row = 0, y = 0; y < 1060; row++, y += h / 2) {
+      for (let x = row % 2 ? w / 2 : 0; x < 760; x += w) {
+        if (!show(x, y)) continue;
+        const lozenge = (scale: number): string => `M${n(x)} ${n(y - (h / 2) * scale)}L${n(x + (w / 2) * scale)} ${n(y)}L${n(x)} ${n(y + (h / 2) * scale)}L${n(x - (w / 2) * scale)} ${n(y)}z`;
+        out.push(
+          `<path d="${lozenge(0.94)}" fill="${row % 2 ? dark : light}" fill-opacity="${n(between(0.15, 0.45))}" stroke="${dark}" stroke-opacity="0.55" stroke-width="1.5"/>`,
+          `<path d="${lozenge(0.45)}" fill="none" stroke="${row % 2 ? light : dark}" stroke-opacity="0.6" stroke-width="1.5"/>`,
+        );
+      }
+    }
+  } else if (kind === 7) {
+    // Fish scales: rows of round scales, each row half a scale along from the last.
+    const r = between(17, 24);
+    for (let row = 0, y = 0; y < 1060; row++, y += r * 0.9) {
+      for (let x = row % 2 ? r : 0; x < 770; x += r * 2) {
+        if (!show(x, y)) continue;
+        out.push(
+          `<path d="M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 0 0 ${n(r * 2)} 0z" fill="${random() < 0.5 ? light : dark}" fill-opacity="${n(between(0.12, 0.4))}" stroke="${dark}" stroke-opacity="0.6" stroke-width="1.8"/>`,
+          `<path d="M${n(x - r * 0.5)} ${n(y + r * 0.2)}a${n(r * 0.5)} ${n(r * 0.5)} 0 0 0 ${n(r)} 0" fill="none" stroke="${light}" stroke-opacity="0.5" stroke-width="1.2"/>`,
+        );
+      }
+    }
+  } else if (kind === 8) {
+    // Waves: line under line of swell, no two lines in step.
+    const long = between(26, 38);
+    for (let y = 8; y < 1050; y += between(11, 17)) {
+      const high = between(3, 7);
+      const shift = between(0, long);
+      const tone = random() < 0.55 ? dark : light;
+      const wide = between(1.2, 3);
+      for (let x = -shift; x < 750; x += long) {
+        if (!show(x + long / 2, y)) continue;
+        out.push(`<path d="M${n(x)} ${n(y)}q${n(long / 4)} ${n(-high)} ${n(long / 2)} 0t${n(long / 2)} 0" fill="none" stroke="${tone}" stroke-opacity="0.55" stroke-width="${n(wide)}" stroke-linecap="round"/>`);
+      }
+    }
+  } else if (kind === 9) {
+    // A night sky: stars of four points, large and small, some joined into constellations.
+    let last: [number, number] | undefined;
+    for (let index = 0; index < 520; index++) {
+      const x = between(10, 740);
+      const y = between(10, 1040);
+      if (!show(x, y)) continue;
+      const size = random() < 0.2 ? between(6, 10) : between(1.5, 4);
+      if (size > 5) {
+        out.push(`<path d="M${n(x)} ${n(y - size)}Q${n(x)} ${n(y)} ${n(x + size)} ${n(y)}Q${n(x)} ${n(y)} ${n(x)} ${n(y + size)}Q${n(x)} ${n(y)} ${n(x - size)} ${n(y)}Q${n(x)} ${n(y)} ${n(x)} ${n(y - size)}z" fill="${light}" fill-opacity="0.85"/>`);
+        if (last && Math.hypot(x - last[0], y - last[1]) < 150) out.push(`<path d="M${n(last[0])} ${n(last[1])}L${n(x)} ${n(y)}" stroke="${light}" stroke-opacity="0.4" stroke-width="1" stroke-dasharray="2 4"/>`);
+        last = [x, y];
+      } else {
+        out.push(`<circle cx="${n(x)}" cy="${n(y)}" r="${n(size / 2)}" fill="${random() < 0.7 ? light : dark}" fill-opacity="0.7"/>`);
+      }
+    }
+  } else if (kind === 10) {
+    // Crystal: the frame broken into facets, each catching the light its own way.
+    const step = between(40, 54);
+    const columns = Math.ceil(750 / step) + 1;
+    const rows = Math.ceil(1050 / step) + 1;
+    const corners = Array.from({ length: (columns + 1) * (rows + 1) }, (_, index) => [(index % (columns + 1)) * step + between(-step * 0.3, step * 0.3), Math.floor(index / (columns + 1)) * step + between(-step * 0.3, step * 0.3)] as const);
+    const corner = (column: number, row: number): readonly [number, number] => corners[row * (columns + 1) + column] ?? [0, 0];
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const [a, b, c, d] = [corner(column, row), corner(column + 1, row), corner(column + 1, row + 1), corner(column, row + 1)];
+        if (!show((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)) continue;
+        const split = random() < 0.5;
+        for (const facet of split ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]) {
+          const lit = random();
+          out.push(`<polygon points="${facet.map(([x, y]) => `${n(x)},${n(y)}`).join(' ')}" fill="${lit < 0.5 ? dark : light}" fill-opacity="${n(0.1 + Math.abs(lit - 0.5) * 0.9)}" stroke="${light}" stroke-opacity="0.45" stroke-width="1"/>`);
+        }
+      }
+    }
+  } else if (kind === 11) {
+    // Reeds woven in a herringbone: short slats leaning one way, then the other.
+    const size = between(20, 28);
+    for (let column = 0, x = 0; x < 760; column++, x += size) {
+      for (let y = -size; y < 1060; y += size * 0.62) {
+        if (!show(x + size / 2, y + size / 2)) continue;
+        const lean = column % 2 ? -1 : 1;
+        out.push(`<path d="M${n(x + 2)} ${n(y + (lean > 0 ? 0 : size))}L${n(x + size - 2)} ${n(y + (lean > 0 ? size : 0))}" stroke="${random() < 0.5 ? dark : light}" stroke-opacity="${n(between(0.35, 0.65))}" stroke-width="${n(size * 0.26)}" stroke-linecap="round"/>`);
+      }
+    }
+  } else {
+    // Shells: spirals that open as they turn, scattered as on a beach.
+    for (let index = 0; index < 420; index++) {
+      const x = between(10, 740);
+      const y = between(10, 1040);
+      if (!show(x, y)) continue;
+      const grow = between(2.2, 4);
+      let path = 'M0 0';
+      for (let turn = 1; turn <= 5; turn++) path += `a${n(turn * grow)} ${n(turn * grow)} 0 0 1 ${n((turn % 2 ? 2 : -2) * turn * grow)} 0`;
+      out.push(`<path d="${path}" transform="translate(${n(x)} ${n(y)}) rotate(${n(between(0, 360))})" fill="none" stroke="${random() < 0.55 ? dark : light}" stroke-opacity="0.6" stroke-width="${n(between(1.4, 2.6))}" stroke-linecap="round"/>`);
     }
   }
   return out.join('');
@@ -608,6 +738,18 @@ type IconName = keyof typeof ICONS;
 
 /** One symbol, its box's top left at x and y. Letters in a symbol are set in the card's own font. */
 function icon(ctx: Ctx, name: IconName, x: number, y: number, size: number, fill = INK): void {
+  // Money's sign is A$, Eurth's own, unless the nation has no continent and a unit was typed
+  // for it: then the sign is that unit, set smaller the longer it is.
+  const unit = name === 'coin' && !ctx.data.onEurth ? moneyUnit(ctx.data.moneyUnit) : undefined;
+  if (unit) {
+    const letters = [...unit].length;
+    const drawn = letters > 4 ? '¤' : unit;
+    const font = letters > 4 || letters === 1 ? 19 : letters === 2 ? 15.5 : letters === 3 ? 11.5 : 9;
+    ctx.parts.push(
+      `<g transform="translate(${n(x)} ${n(y)}) scale(${n(size / 24)})" fill="${fill}" font-family="${escape(ctx.sans)}"><text x="12" y="${n(12 + font * 0.36)}" text-anchor="middle" font-size="${font}" font-weight="700" letter-spacing="-0.4">${escape(drawn)}</text></g>`,
+    );
+    return;
+  }
   ctx.parts.push(`<g transform="translate(${n(x)} ${n(y)}) scale(${n(size / 24)})" fill="${fill}" font-family="${escape(ctx.sans)}">${ICONS[name]}</g>`);
 }
 
@@ -760,7 +902,7 @@ function arcaneFront(ctx: Ctx): void {
   // row of pips at the head of the line under the picture, and power and toughness are two
   // named cells across the foot of the text. The shapes change with the continent (FRAMES).
   parchment(ctx, frame.bar, 46, 46, 658, 74);
-  badge(ctx, 648, 83, 23, true);
+  badge(ctx, 648, 83, 23, true, true, SPELL_SIGNS);
   text(ctx, displayName(ctx.data), { x: 82, y: 58, width: ctx.badge ? 532 : 586, size: 40, minSize: 24, weight: 700, serif: true });
 
   pictureWindow(ctx, 58, 134, 634, 316, FRAME_DARK, 4, true, frame.window, frame.rise);
@@ -830,11 +972,15 @@ function arcaneFront(ctx: Ctx): void {
 
   // Power and toughness, each with its sign and its name, out of ten.
   if (rated) {
+    // Each cell: its sign, its name, and the number at the right. The number is set first and
+    // the name has the rest; both names are set at one size, the size at which the longer one
+    // fits beside the widest number ("10 of 10"), so neither is ever cut short.
     const cell = (x: number, sign: IconName, label: string, value: number | undefined): void => {
       ctx.parts.push(rect(x, 838, 272, 58, WHITE, `stroke="${FRAME_DARK}" stroke-width="3" rx="10"`));
-      icon(ctx, sign, x + 14, 853, 28, INK);
-      text(ctx, label, { x: x + 50, y: 852, width: 120, size: 21, fill: INK_MUTED, serif: true });
-      text(ctx, value === undefined ? '—' : `${value} of 10`, { x: x + 150, y: 847, width: 108, size: 29, minSize: 20, weight: 700, align: 'end', serif: true });
+      icon(ctx, sign, x + 12, 854, 26, INK);
+      const figure = value === undefined ? '—' : `${value} of 10`;
+      text(ctx, label, { x: x + 46, y: 855, width: 104, size: 18, minSize: 14, fill: INK_MUTED, serif: true });
+      text(ctx, figure, { x: x + 150, y: 849, width: 110, size: 26, minSize: 20, weight: 700, align: 'end', serif: true });
     };
     cell(96, 'swords', 'Power', stats.power);
     cell(382, 'shield', 'Toughness', stats.toughness);
@@ -901,8 +1047,11 @@ function seatBar(ctx: Ctx, x: number, y: number, w: number, legendColumns: numbe
   return 50 + Math.ceil(shown.length / legendColumns) * 30;
 }
 
-/** The tinted ground and, across its head, a slanted band with a name and the continent's badge. */
-function trumpsChrome(ctx: Ctx, title: string): void {
+/**
+ * The tinted ground and, across its head, a slanted band with a name and the continent's badge:
+ * its sign on the front, its two letters on the back.
+ */
+function trumpsChrome(ctx: Ctx, title: string, sign = false): void {
   gradient(ctx, 'sky', [
     [0, mix(ctx.tint, WHITE, 0.25)],
     [1, mix(ctx.tint, INK, 0.35)],
@@ -917,18 +1066,20 @@ function trumpsChrome(ctx: Ctx, title: string): void {
   );
   if (ctx.badge) {
     ctx.parts.push(`<circle cx="672" cy="68" r="30" fill="${WHITE}" stroke="${ctx.edge}" stroke-width="5"/>`);
-    text(ctx, ctx.badge, { x: 642, y: 52, width: 60, size: 26, weight: 700, align: 'middle' });
+    if (sign && ctx.badge in ICONS) icon(ctx, ctx.badge as IconName, 652, 48, 40);
+    else text(ctx, ctx.badge, { x: 642, y: 52, width: 60, size: 26, weight: 700, align: 'middle' });
   }
   text(ctx, title, { x: 48, y: 42, width: ctx.badge ? 578 : 654, size: 44, minSize: 24, weight: 700, fill: WHITE });
-  text(ctx, 'card.eurth.org', { x: 48, y: 992, width: 654, size: 16, fill: INK_MUTED, align: 'end' });
+  foot(ctx, 48, 702, 992);
 }
 
 function trumpsFront(ctx: Ctx): void {
-  trumpsChrome(ctx, displayName(ctx.data));
+  trumpsChrome(ctx, displayName(ctx.data), true);
   pictureWindow(ctx, 44, 166, 662, 266, INK, 3);
-  const line = [ctx.continentName, ctx.data.government].filter(Boolean).join(' · ');
-  text(ctx, line || 'A nation of Eurth', { x: 48, y: 440, width: 540, size: 20, minSize: 15, fill: INK_MUTED });
-  text(ctx, `No. ${collected(ctx.data)}`, { x: 560, y: 440, width: 142, size: 19, fill: INK_MUTED, align: 'end', mono: true });
+  // Between the pictures and the numbers: the motto, in the middle. A nation without one keeps
+  // its continent and its kind there. (The collector's number is at the foot.)
+  const line = ctx.data.motto ? `“${ctx.data.motto}”` : [ctx.continentName, ctx.data.government].filter(Boolean).join(' · ');
+  text(ctx, line || 'A nation of Eurth', { x: 48, y: 438, width: 654, size: 23, minSize: 14, italic: Boolean(ctx.data.motto), fill: INK_MUTED, align: 'middle' });
 
   // The six numbers, always in the same order. Each row: its sign, its name and the real
   // number, a gauge of ten discs, and the rating itself in a disc at the end. The best row is
@@ -948,7 +1099,6 @@ function trumpsFront(ctx: Ctx): void {
     ctx.parts.push(`<circle cx="670" cy="${y + 35}" r="24" fill="${top ? BEST_GOLD : FRAME_DARK}" stroke="${INK}" stroke-width="${top ? 3 : 2}"/>`);
     text(ctx, row.rating === undefined ? '—' : String(row.rating), { x: 646, y: y + 17, width: 48, size: 26, weight: 700, fill: top ? INK : WHITE, align: 'middle' });
   });
-  if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 48, y: 950, width: 654, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
   goldEdge(ctx, 8, 26);
 }
 
@@ -1076,16 +1226,17 @@ function back(ctx: Ctx, style: StyleId): void {
     parchment(ctx, frame.box, 46, 46, 658, 940);
     if (frame.rivets) rivets(ctx, 46, 46, 658, 940, 16);
     arcaneFoot(ctx, frame, [ctx.continentName, collected(data)].filter(Boolean).join(' · '));
-    badge(ctx, 648, 96, 26, true);
-    text(ctx, displayName(data), { x: 84, y: 70, width: 520, size: 38, minSize: 24, weight: 700, serif: true });
+    // The badge stands where it does on the front, with the two letters in place of the sign.
+    badge(ctx, 648, 83, 23, true);
+    text(ctx, displayName(data), { x: 82, y: 58, width: ctx.badge ? 532 : 586, size: 40, minSize: 24, weight: 700, serif: true });
     y = 140;
     bottom = 950;
   } else if (style === 'holo') {
     holoChrome(ctx);
     plate(ctx, 38, 36, 674, 976, 18);
-    holoFoot(ctx, 977);
-    badge(ctx, 668, 84, 28, false, true);
-    text(ctx, displayName(data), { x: 60, y: 60, width: 560, size: 38, minSize: 24, weight: 700 });
+    foot(ctx, 58, 694, 977, true);
+    badge(ctx, 672, 71, 25);
+    text(ctx, displayName(data), { x: 58, y: 45, width: ctx.badge ? 568 : 634, size: 40, minSize: 22, weight: 700 });
     y = 126;
     bottom = 958;
   } else {

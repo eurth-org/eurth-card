@@ -4,7 +4,7 @@
 
 import { describe } from '../card/describe.ts';
 import { EXAMPLES } from '../card/examples.ts';
-import { DEFAULT_FORMAT, DEFAULT_LAYOUT, DEFAULT_THEME, formatOf, type FormatId, type LayoutId, type ThemeId } from '../card/formats.ts';
+import { DEFAULT_FORMAT, DEFAULT_LAYOUT, DEFAULT_THEME, formatOf, type FormatId, type LayoutId, type FixedTheme } from '../card/formats.ts';
 import { layout } from '../card/layout.ts';
 import { cardLink } from '../card/link.ts';
 import type { CardData, SectionName } from '../card/model.ts';
@@ -26,7 +26,7 @@ export interface CardArt {
 export interface CardLook {
   format?: FormatId;
   layout?: LayoutId;
-  theme?: ThemeId;
+  theme?: FixedTheme;
 }
 
 const themes = cardThemes();

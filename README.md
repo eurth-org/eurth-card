@@ -9,7 +9,7 @@ What's planned, what each release added and exactly where work stands is in the 
 ## Use
 
 1. Press **Load profile** and pick your nation's `.eurth.json` file, or drop it anywhere on the page. No profile yet? Type a name, a capital and a motto: that is a card already. Or press **Random** for an invented nation's card.
-2. Choose a **format** (link preview 1200 x 630, square 1080 x 1080, portrait 1080 x 1350, story 1080 x 1920, pin 1000 x 1500 or wide 1600 x 900), one of three **layouts** (Classic, Banner, Ledger) and the card's colours (Night or Light).
+2. Choose a **format** (link preview 1200 x 630, square 1080 x 1080, portrait 1080 x 1350, story 1080 x 1920, pin 1000 x 1500 or wide 1600 x 900), one of three **layouts** (Classic, Banner, Ledger) and the card's colours (Night, Light, or Custom: a colour of your own, with text that turns dark or light to stay readable).
 3. Take it away. The picture downloads as **PNG** or **WebP**, beside the card. **Save & share** has Copy link, Share, Copy picture, Copy description, Copy Markdown and the profile's Load and Save; **Save profile** writes the name, capital and motto you typed back into your profile file.
 4. **Export** has the card as text: Markdown for the Eurth forum, the **wiki infobox** (`{{Infobox country}}` wikitext for IIWiki, the same as wiki.eurth.org writes, with the flag and arms as files under the names the infobox asks for) and JSON.
 

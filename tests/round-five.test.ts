@@ -20,8 +20,8 @@ const rich = examples.find((example) => example.seats && example.gdpUsd && examp
 describe('money on Eurth', () => {
   it('is written in A$ for a nation with a continent, and in $ for one without', () => {
     expect(format.money(512e9)).toBe('$512 billion');
-    expect(format.money(512e9, true)).toBe('A$512 billion');
-    expect(format.money(41_026, true)).toBe('A$41,026');
+    expect(format.money(512e9, format.EURTH_MONEY)).toBe('A$512 billion');
+    expect(format.money(41_026, format.EURTH_MONEY)).toBe('A$41,026');
   });
 
   it('reaches every sum on the card: the facts, the moves, the rows and the words', () => {

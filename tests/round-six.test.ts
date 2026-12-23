@@ -66,8 +66,8 @@ describe('the foil card', () => {
       expect(svg).toContain(ICONS[continent.id]);
       expect(svg).not.toContain(`>${continent.id}<`);
     }
-    // The other styles keep the two letters.
-    expect(renderDeck(rich, { style: 'arcane', side: 'front', continent: 'EU' }).svg).toContain('>EU<');
+    // The two letters are on the back (round seven: every style has the sign on its front).
+    expect(renderDeck(rich, { style: 'arcane', side: 'back', continent: 'EU' }).svg).toContain('>EU<');
   });
 });
 

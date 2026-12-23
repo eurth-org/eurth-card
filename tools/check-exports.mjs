@@ -157,6 +157,10 @@ try {
   await second.locator('#result-title').filter({ hasText: 'Kingdom of Calderwyn' }).waitFor({ timeout: 5000 }).catch(() => fail('a card link should open its card'));
   if (!(await second.locator('#sections-title').textContent())?.includes('16 of 16')) fail('a card from a link should know its sections');
   if (!(await second.locator('input[name="layout"][value="banner"]').isChecked())) fail('a card from a link should keep its layout');
+  // "Export" stands under the card, in a block that is pinned on a wide screen: the steps' bar
+  // takes the visitor there, and this checks that it does.
+  await second.locator('[data-steps-bar] a[href="#step-export"]').click();
+  await second.waitForFunction(() => { const box = document.getElementById('step-export')?.getBoundingClientRect(); return box && box.top >= 0 && box.top < innerHeight / 2; }, null, { timeout: 5000 }).catch(() => fail('the steps\' bar should bring Export into view'));
   await second.locator('section[aria-labelledby="export-title"] input[type="radio"][value="wikitext"]').check({ force: true });
   if ((await second.locator('section[aria-labelledby="export-title"] textarea').inputValue()) !== expected) fail('a card from a link should write the same wiki infobox as its profile');
   console.log(`A card opens from its link (${link.length} characters), and writes the same infobox.`);

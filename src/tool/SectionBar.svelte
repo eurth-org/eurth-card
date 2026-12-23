@@ -11,6 +11,7 @@
   import { faChevronLeft, faChevronRight, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
   import { calm } from '@eurth/style';
   import Icon from '@eurth/style/components/Icon.svelte';
+  import { allowance, pinned, scrollFor } from './reveal.ts';
 
   export interface Step {
     /** The id of the step's section on the page. */
@@ -23,6 +24,11 @@
     step?: number;
     /** True for a step that only a narrow screen needs a way to (the card is always in view on a wide one). */
     narrowOnly?: boolean;
+    /**
+     * True for a step that stands beside the others on a wide screen, in a block that is pinned
+     * there: it counts as the one on screen only once the others have gone by.
+     */
+    aside?: boolean;
   }
 
   let { steps }: { steps: Step[] } = $props();
@@ -30,6 +36,8 @@
   let bar = $state<HTMLElement>();
   let list = $state<HTMLUListElement>();
   let current = $state('');
+  // The step last jumped to from this bar, and where the page stood once it got there.
+  let jumped = { id: '', at: 0 };
 
   // Which step is on screen: the last one whose top has passed under the bar.
   $effect(() => {
@@ -43,17 +51,32 @@
       const wide = matchMedia('(min-width: 861px)').matches;
       let at = '';
       let top = -Infinity;
-      for (const step of steps) {
-        // The card's own step is beside the others on a wide screen, not one of them.
-        if (step.narrowOnly && wide) continue;
-        const here = document.getElementById(step.id)?.getBoundingClientRect().top;
-        // The lowest step that has come up this far, wherever the page shows it.
-        if (here !== undefined && here <= line && here > top) [at, top] = [step.id, here];
-      }
+      const topOf = (step: Step) => document.getElementById(step.id)?.getBoundingClientRect().top;
+      // The steps in the pinned block stand beside the others on a wide screen, and stay where
+      // they are while the others scroll. They wait their turn: until the others have all come
+      // up, or until the visitor asks for one of them by name and the page is there or further.
+      const gone = steps.every((step) => step.aside || step.narrowOnly || (topOf(step) ?? Infinity) <= line);
+      const asked = steps.some((step) => step.aside && step.id === jumped.id) && scrollY >= jumped.at - 4;
+      // The lowest step that has come up this far, among the ones in a column.
+      const lowest = (column: Step[]) => {
+        for (const step of column) {
+          const here = topOf(step);
+          if (here !== undefined && here <= line && here > top) [at, top] = [step.id, here];
+        }
+      };
+      // Once it is their turn the pinned steps come first: a step beside them may stand lower.
+      if (wide && (gone || asked)) lowest(steps.filter((step) => step.aside));
+      // The card's own step is beside the others on a wide screen, not one of them.
+      if (!at) lowest(steps.filter((step) => !(wide && (step.aside || step.narrowOnly))));
       at ||= steps.find((step) => !(step.narrowOnly && wide))?.id ?? '';
       // At the very foot of the page the last step is the one on screen, however short it is.
       const last = steps.filter((step) => !step.narrowOnly).at(-1);
-      if (last && innerHeight + scrollY >= document.documentElement.scrollHeight - 4 && scrollY > 0) at = last.id;
+      // ...unless the visitor has just asked for another one by name, and it is in the window.
+      if (last && innerHeight + scrollY >= document.documentElement.scrollHeight - 4 && scrollY > 0) {
+        const named = steps.find((step) => step.id === jumped.id);
+        const where = named && topOf(named);
+        at = named && where !== undefined && where >= 0 && where < innerHeight && scrollY >= jumped.at - 4 ? named.id : last.id;
+      }
       current = at;
     };
     const ask = () => (waiting ||= requestAnimationFrame(read));
@@ -81,6 +104,18 @@
     return () => observer.disconnect();
   });
 
+  // A step in a pinned block doesn't move while the page scrolls, so the browser's own jump to
+  // it lands short (see reveal.ts). The bar takes the visitor there itself.
+  function jump(event: MouseEvent, id: string) {
+    const target = document.getElementById(id);
+    if (!target || !pinned(target)) return;
+    event.preventDefault();
+    const to = scrollFor(target, allowance());
+    jumped = { id, at: to };
+    scrollTo({ top: to, behavior: calm() ? 'instant' : 'smooth' });
+    target.focus({ preventScroll: true });
+  }
+
   function slide(direction: 1 | -1) {
     list?.scrollBy({ left: direction * list.clientWidth * 0.7, behavior: calm() ? 'auto' : 'smooth' });
   }
@@ -104,7 +139,7 @@
     <ul bind:this={list} onscroll={measure}>
       {#each steps as step (step.id)}
         <li class={[step.narrowOnly && 'narrow-only']}>
-          <a href="#{step.id}" aria-current={current === step.id ? 'step' : undefined} style:--swatch={step.swatch}>
+          <a href="#{step.id}" onclick={(event) => jump(event, step.id)} aria-current={current === step.id ? 'step' : undefined} style:--swatch={step.swatch}>
             <span class="sign"><Icon icon={step.icon} /></span>
             <span class="name" data-name={step.name}>{step.name}</span>
           </a>

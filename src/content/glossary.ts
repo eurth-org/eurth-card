@@ -61,7 +61,7 @@ export const TERMS: readonly Term[] = [
     id: 'gdp',
     term: 'GDP',
     definition:
-      'Gross domestic product: the value of everything a nation produces in a year, here in US dollars so that nations can be compared. GDP per person is GDP divided by the population.',
+      'Gross domestic product: the value of everything a nation produces in a year, in dollars unless you type another unit, and in A$ (the Adapton Solidus) for a nation of Eurth. GDP per person is GDP divided by the population.',
   },
   {
     id: 'gold-edge',

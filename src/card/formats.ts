@@ -1,4 +1,4 @@
-// The sizes a card comes in, the three layouts and the two themes.
+// The sizes a card comes in, the three layouts, the two themes and a colour of one's own.
 
 export const FORMATS = [
   { id: 'preview', name: 'Link preview', width: 1200, height: 630 },
@@ -25,11 +25,17 @@ export const THEMES = [
   { id: 'light', name: 'Light' },
 ] as const;
 
-export type ThemeId = (typeof THEMES)[number]['id'];
+/** One of the two ready-made themes. */
+export type FixedTheme = (typeof THEMES)[number]['id'];
+
+/** What "Card colours" offers: the two themes, then a colour of the visitor's own. */
+export const THEME_CHOICES = [...THEMES, { id: 'custom', name: 'Custom' }] as const;
+
+export type ThemeId = (typeof THEME_CHOICES)[number]['id'];
 
 export const DEFAULT_FORMAT: FormatId = 'preview';
 export const DEFAULT_LAYOUT: LayoutId = 'classic';
-export const DEFAULT_THEME: ThemeId = 'night';
+export const DEFAULT_THEME: FixedTheme = 'night';
 
 /** A format by its id; the link preview for an id it doesn't know. */
 export function formatOf(id: unknown): Format {
@@ -43,5 +49,5 @@ export function layoutOf(id: unknown): LayoutId {
 
 /** A theme id, or the default for anything else. */
 export function themeOf(id: unknown): ThemeId {
-  return THEMES.find((theme) => theme.id === id)?.id ?? DEFAULT_THEME;
+  return THEME_CHOICES.find((theme) => theme.id === id)?.id ?? DEFAULT_THEME;
 }

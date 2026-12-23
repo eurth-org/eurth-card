@@ -17,7 +17,6 @@ import { DECK_HEIGHT, DECK_WIDTH, HOLO_WORDS, type DeckPicture } from '../card/d
 import type { Picture } from '../card/model.ts';
 import { dataAddress } from '../card/render.ts';
 
-const INNER = 'M24 24H726V1026H24z';
 const box = (x: number, y: number, w: number, h: number): string => `M${x} ${y}H${x + w}V${y + h}H${x}z`;
 /** A box with round corners, as the plates are drawn. */
 const plate = (x: number, y: number, w: number, h: number, r: number): string =>
@@ -27,6 +26,12 @@ const FRONT_WORDS = plate(...HOLO_WORDS.front);
 const BACK_WORDS = plate(...HOLO_WORDS.back);
 /** The card's own outline: its corners are round, and no light may show past them. */
 const CARD = plate(0, 0, DECK_WIDTH, DECK_HEIGHT, 36);
+/**
+ * Where the frame ends and the plates begin, on both sides of the card: the edge's light fills
+ * the whole frame up to here, round corners and all. (It once stopped at a square line part of
+ * the way in, which cut across the frame's own round line and read as something showing through.)
+ */
+const INNER = plate(38, 36, 674, 976, 17);
 const round = (value: number): number => Math.round(value * 100) / 100;
 const image = (svg: string): string => `url("${dataAddress(svg)}")`;
 

@@ -124,6 +124,12 @@ export interface CardData {
    */
   onEurth?: boolean;
 
+  /**
+   * The unit the nation's sums are written in where it has no continent: "€", "kr". Absent
+   * means dollars. Like the continent, it is the card's own and has no place in a profile.
+   */
+  moneyUnit?: string;
+
   // The key facts, in the card's order.
   capital?: string;
   population?: number;

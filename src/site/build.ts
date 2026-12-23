@@ -4,7 +4,7 @@
 import { resolveColors } from '@eurth/style';
 import { launchedTools, ref } from '@eurth/style/build';
 import tokens from '@eurth/style/tokens.json';
-import type { ThemeId } from '../card/formats.ts';
+import type { FixedTheme } from '../card/formats.ts';
 import { SECTIONS, SECTION_TOOL, type SectionName } from '../card/model.ts';
 import type { Theme } from '../card/render.ts';
 
@@ -15,7 +15,7 @@ type Tokens = Parameters<typeof resolveColors>[0];
  * the colours go in as plain values. The kit has no gold, and isn't getting one: caution-text is
  * the edge of a complete nation's card, in both themes (decided on 16 November 2026).
  */
-export function cardThemes(): Record<ThemeId, Theme> {
+export function cardThemes(): Record<FixedTheme, Theme> {
   const dark = resolveColors(tokens as unknown as Tokens, 'dark');
   const light = resolveColors(tokens as unknown as Tokens, 'light');
   const fonts = { sans: tokens.type.families.sans, mono: tokens.type.families.mono };
