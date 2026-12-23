@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTINENTS, STYLES, arcaneStats, classesOf, continentOf, holoStats, linearRating, logRating, ratings, skillOf, standing, styleOf, traits, trumpRows } from '../src/card/deck.ts';
+import { CONTINENTS, DECILES, STYLES, arcaneStats, classesOf, continentOf, decileRating, holoStats, linearRating, ratings, skillOf, standing, styleOf, traits, trumpRows } from '../src/card/deck.ts';
 import { DECK_HEIGHT, DECK_WIDTH, contrast, paletteOf, renderDeck } from '../src/card/deck-render.ts';
 import { EXAMPLES } from '../src/card/examples.ts';
 import type { CardData } from '../src/card/model.ts';
@@ -85,16 +85,26 @@ describe('a continent’s colour, made readable', () => {
   });
 });
 
-describe('ratings from fixed bands', () => {
+describe("ratings by Eurth's own tenths", () => {
   it('stays between 1 and 10, whatever the number', () => {
     for (const value of [0, -5, 1, 1e3, 1e5, 1e7, 1e9, 1e15, Number.NaN]) {
-      const rating = logRating(value, 1e5, 1e9);
+      const rating = decileRating(value, DECILES.population);
       expect(rating).toBeGreaterThanOrEqual(1);
       expect(rating).toBeLessThanOrEqual(10);
     }
-    expect(logRating(1e5, 1e5, 1e9)).toBe(1);
-    expect(logRating(1e9, 1e5, 1e9)).toBe(10);
     expect(linearRating(68, 50, 86)).toBe(6);
+  });
+
+  it("rates a nation against Eurth's nations, not against the real wurld's giants", () => {
+    // Seven in ten of Eurth's nations have more than 12.5 million people.
+    expect(ratings(card({ population: 12_500_000 })).population).toBe(3);
+    expect(ratings(card({ population: 22_400_000 })).population).toBe(6);
+    expect(ratings(card({ population: 3_000 })).population).toBe(1);
+    expect(ratings(card({ population: 250_000_000 })).population).toBe(10);
+    // GDP for each person comes from the two numbers the card has.
+    expect(ratings(card({ population: 10_000_000, gdpUsd: 2e11 })).gdpPerPerson).toBe(6);
+    // Every list of marks climbs, so a larger number never gets a lower rating.
+    for (const marks of Object.values(DECILES)) expect([...marks].sort((x, y) => x - y)).toEqual([...marks]);
   });
 
   it('judges each card on its own: the same number always gets the same rating', () => {
@@ -160,7 +170,7 @@ describe('what each style prints', () => {
       expect(skill.text.length).toBeLessThanOrEqual(130);
     }
     // A wealthy, middling nation gets the skill of its first keyword.
-    expect(skillOf(card({ name: 'Goldmere', population: 5e6, gdpUsd: 4e11, activeMilitary: 2e4 }))?.name).toBe('Discreet Banking');
+    expect(skillOf(card({ name: 'Goldmere', population: 5e6, gdpUsd: 4e11, activeMilitary: 2.3e5 }))?.name).toBe('Discreet Banking');
   });
 
   it('stats style: always the same six rows, real numbers or a dash', () => {

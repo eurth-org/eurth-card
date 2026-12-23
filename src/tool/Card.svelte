@@ -14,17 +14,17 @@
    *     eurth.config.mjs or the list of tools.
    */
   import { faMarkdown, faWikipediaW } from '@fortawesome/free-brands-svg-icons';
-  import { faCheck, faCircleCheck, faEraser, faFileCode, faFileExport, faFloppyDisk, faFolderOpen, faIdCard, faImage, faLandmark, faLeaf, faListCheck, faLock, faPenToSquare, faRotate, faRotateLeft, faShareNodes, faSliders, faXmark } from '@fortawesome/free-solid-svg-icons';
+  import { faCheck, faCircleCheck, faEraser, faFileCode, faFileExport, faFloppyDisk, faFolderOpen, faIdCard, faImage, faLandmark, faLeaf, faBoxOpen, faListCheck, faLock, faPenToSquare, faRotate, faRotateLeft, faShareNodes, faSliders, faXmark } from '@fortawesome/free-solid-svg-icons';
   import { createProfile, downloadProfile, getSection, pickProfile, profileDrop, setSection, type EurthProfile, type ProfileError } from '@eurth/profile';
-  import { calm, download, fileSlug, markdownText, pictureFilename, playTones, toast } from '@eurth/style';
+  import { calm, copyPicture, download, fileSlug, markdownText, pictureFilename, playTones, toast } from '@eurth/style';
   import ExportPanel, { type ExportFormat } from '@eurth/style/components/ExportPanel.svelte';
   import Icon from '@eurth/style/components/Icon.svelte';
   import Line from '@eurth/style/components/Line.svelte';
   import RandomButton from '@eurth/style/components/RandomButton.svelte';
   import ShareButtons from '@eurth/style/components/ShareButtons.svelte';
-  import { lineDownloadOutline } from '@eurth/style/line';
+  import { lineConfirm, lineDownloadOutline, lineImage } from '@eurth/style/line';
   import { onMount, untrack } from 'svelte';
-  import { CONTINENTS, NO_CONTINENT_COLOUR, STYLES, type CardStyle, type ContinentId } from '../card/deck.ts';
+  import { CONTINENTS, STYLES, type CardStyle, type ContinentId } from '../card/deck.ts';
   import { renderDeck, type DeckOptions } from '../card/deck-render.ts';
   import { describe, summary, title } from '../card/describe.ts';
   import { EDIT_GROUPS, hasEdits, identityOf, identityWith, profileWith, shown, typedSections, unread, withEdits, type Edits, type FormField } from '../card/edit.ts';
@@ -41,6 +41,7 @@
   import type { Measure } from '../card/text.ts';
   import { browserMeasure } from './measure.ts';
   import GameCard from './GameCard.svelte';
+  import SectionBar, { type Step } from './SectionBar.svelte';
   import { holoMasks } from './holo.ts';
   import { cardPicture, deckPicture, lonePicture, type PictureType } from './picture.ts';
   import { pictureFromFile } from './upload.ts';
@@ -84,7 +85,19 @@
   let turned = $state(false);
   // A game card arrives wrapped (a pack, a booster or a box): once for each card dealt, in
   // each style. This lists the styles whose wrapper has been opened for the card on the table.
+  // The steps, for the bar that stays in view: each with its own icon and colour.
+  const STEPS: Step[] = [
+    // On a narrow screen the card comes first, and gets a link of its own.
+    { id: 'step-result', name: 'Your card', icon: faIdCard, swatch: 'var(--cat-grey)', narrowOnly: true },
+    { id: 'step-nation', name: 'Your nation', icon: faLandmark, swatch: 'var(--cat-teal)' },
+    { id: 'step-facts', name: 'The facts', icon: faPenToSquare, swatch: 'var(--cat-sky)' },
+    { id: 'step-card', name: 'The card', icon: faSliders, swatch: 'var(--cat-red)' },
+    { id: 'step-profile', name: 'In the profile', icon: faListCheck, swatch: 'var(--cat-amber)' },
+    { id: 'step-share', name: 'Save & share', icon: faShareNodes, swatch: 'var(--cat-green)' },
+    { id: 'step-export', name: 'Export', icon: faFileExport, swatch: 'var(--cat-vermilion)' },
+  ];
   let opened = $state<string[]>([]);
+  let table = $state<{ open: () => void }>();
   const sealed = $derived(!opened.includes(style));
   // The three game styles wait behind a question (see ask): only its answer opens them. Nothing
   // is kept, so they are locked again on the next visit; a link to a game card opens them too.
@@ -132,7 +145,6 @@
   const faces = $derived(drawn ? { front: dataAddress(drawn.front.svg), back: dataAddress(drawn.back.svg) } : null);
   // Where the foil style's light falls, and the arms it makes its hologram from.
   const masks = $derived(drawn && style === 'holo' ? { front: holoMasks('front', drawn.front.pictures, data.arms), back: holoMasks('back', [], data.arms) } : undefined);
-  const tint = $derived(CONTINENTS.find((entry) => entry.id === continent)?.colour ?? NO_CONTINENT_COLOUR);
 
   // The link is made off to one side (compressing takes a moment) and the address bar follows.
   let link = $state.raw<CardLink>(untrack(() => ({ url: `${siteUrl}/`, length: siteUrl.length + 1, verdict: 'fine' })));
@@ -357,6 +369,17 @@
   const makePicture = (type: PictureType = 'image/png'): Promise<Blob> =>
     deck ? deckPicture(data, { ...deck, side: turned ? 'back' : 'front' }, type) : cardPicture(placed, data, themes[theme], type);
 
+  // Copy picture sits with the picture's downloads. Handed over as a promise, within the click:
+  // Safari asks for that.
+  let copiedPicture = $state(false);
+  async function copyThePicture() {
+    const ok = await copyPicture(makePicture());
+    toast(ok ? 'Picture copied, at its full size.' : "That didn't copy. Your browser may not allow it here.");
+    if (!ok) return;
+    copiedPicture = true;
+    setTimeout(() => (copiedPicture = false), 2000);
+  }
+
   // The file is named for what the browser made: one that can't write WebP hands back a PNG.
   async function save(type: PictureType) {
     try {
@@ -424,6 +447,7 @@
 {/snippet}
 
 <div class="card-tool">
+  <SectionBar steps={STEPS} />
   <div class="controls">
     <div class="eu-row">
       <RandomButton onrandom={roll} guard={mine} what="card" tip="An invented nation" />
@@ -435,7 +459,7 @@
       </button>
     </div>
 
-    <section class="eu-card" aria-labelledby="nation-title">
+    <section class="eu-card" id="step-nation" aria-labelledby="nation-title">
       <h2 class="eu-card-title" id="nation-title"><span class="eu-step">1</span><Icon icon={faLandmark} /> Your nation</h2>
       <p class="eu-help">
         {#if origin === 'sample'}
@@ -484,7 +508,7 @@
       <p class="eu-help">Save profile keeps the five fields above the continent in your profile file.</p>
     </section>
 
-    <section class="eu-card" aria-labelledby="facts-title">
+    <section class="eu-card" id="step-facts" aria-labelledby="facts-title">
       <h2 class="eu-card-title" id="facts-title"><span class="eu-step">2</span><Icon icon={faPenToSquare} /> The facts</h2>
       <p class="eu-help">
         Type what you know, or make each part in its own tool and load the profile. What you add here goes on the card, into its link and its picture. It isn't
@@ -511,7 +535,7 @@
       {/each}
     </section>
 
-    <section class="eu-card" aria-labelledby="shape-title">
+    <section class="eu-card" id="step-card" aria-labelledby="shape-title">
       <h2 class="eu-card-title" id="shape-title"><span class="eu-step">3</span><Icon icon={faSliders} /> The card</h2>
       {#if game}
         <p class="eu-help">
@@ -557,7 +581,7 @@
       {/if}
     </section>
 
-    <section class="eu-card" aria-labelledby="sections-title">
+    <section class="eu-card" id="step-profile" aria-labelledby="sections-title">
       <h2 class="eu-card-title" id="sections-title">
         <span class="eu-step">4</span><Icon icon={faListCheck} /> In the profile <span class="eu-count">{filled} of {SECTIONS.length}{gold ? ', the full set' : ''}</span>
       </h2>
@@ -592,29 +616,39 @@
 
     <!-- Two cards, as the suite has it: "Save & share" keeps the card or passes it on; "Export"
          hands it over as text, in the formats other places take. -->
-    <section class="eu-card" aria-labelledby="share-title">
+    <section class="eu-card" id="step-share" aria-labelledby="share-title">
       <h2 class="eu-card-title" id="share-title"><span class="eu-step">5</span><Icon icon={faShareNodes} /> Save &amp; share</h2>
-      <!-- The picture itself, to keep. -->
-      <div class="eu-row">
-        <span class="eu-help">{game ? 'Download this side as' : 'Download the picture as'}</span>
-        <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/png')}><Line icon={lineDownloadOutline} /> PNG</button>
-        <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/webp')}><Line icon={lineDownloadOutline} /> WebP</button>
+      <!-- Three groups, each under its own small heading: the picture, the link and the words,
+           the profile file. -->
+      <div class="group">
+        <h3 class="eu-label">{game ? 'This side of the card, as a picture' : 'The picture'}</h3>
+        <div class="eu-row">
+          <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/png')}><Line icon={lineDownloadOutline} /> PNG</button>
+          <button type="button" class="eu-btn" data-click="bounce" onclick={() => save('image/webp')}><Line icon={lineDownloadOutline} /> WebP</button>
+          <button type="button" class="eu-btn" onclick={copyThePicture}><Line icon={copiedPicture ? lineConfirm : lineImage} /> {copiedPicture ? 'Copied' : 'Copy picture'}</button>
+        </div>
       </div>
-      <ShareButtons
-        url={shareUrl}
-        title={title(data)}
-        text={`${summary(data)} Made with ${siteName}.`}
-        {forumBody}
-        description={() => description}
-        markdown={() => markdown(data, shareUrl)}
-        picture={() => makePicture()}
-        heading={`Share ${name}`}
-        said={{ link: 'Link copied: the whole card is in it.', picture: 'Picture copied, at its full size.' }}
-      >
+      <div class="group">
+        <h3 class="eu-label">The link and the words</h3>
+        <ShareButtons
+          url={shareUrl}
+          title={title(data)}
+          text={`${summary(data)} Made with ${siteName}.`}
+          {forumBody}
+          description={() => description}
+          markdown={() => markdown(data, shareUrl)}
+          heading={`Share ${name}`}
+          said={{ link: 'Link copied: the whole card is in it.' }}
+        />
+      </div>
+      <div class="group">
+        <h3 class="eu-label">The profile file</h3>
         <!-- The profile's two buttons, as every Eurth tool has them, here with their icons. -->
-        <button type="button" class="eu-btn" onclick={load}><Icon icon={faFolderOpen} /> Load profile</button>
-        <button type="button" class="eu-btn" onclick={saveProfile} disabled={!saved} data-tip={saved ? undefined : 'Give the nation a name first'}><Icon icon={faFloppyDisk} /> Save profile</button>
-      </ShareButtons>
+        <div class="eu-row">
+          <button type="button" class="eu-btn" onclick={load}><Icon icon={faFolderOpen} /> Load profile</button>
+          <button type="button" class="eu-btn" onclick={saveProfile} disabled={!saved} data-tip={saved ? undefined : 'Give the nation a name first'}><Icon icon={faFloppyDisk} /> Save profile</button>
+        </div>
+      </div>
 
       {#if link.verdict === 'too-long'}
         <p class="eu-help">
@@ -639,19 +673,23 @@
       {/if}
     </section>
 
-    <section class="eu-card" aria-labelledby="export-title">
+    <section class="eu-card" id="step-export" aria-labelledby="export-title">
       <h2 class="eu-card-title" id="export-title"><span class="eu-step">6</span><Icon icon={faFileExport} /> Export</h2>
       <ExportPanel name={`${fileSlug(name, 'nation')}-card`} {formats} />
 
       {#if wiki.named && (wiki.files.length || wiki.wanted.length)}
-        <div class="eu-row">
-          <span class="eu-help">For the wiki</span>
-          {#each wiki.files as file (file.kind)}
-            <button type="button" class="eu-btn" data-click="bounce" onclick={() => saveFile(file)}>
-              <Line icon={lineDownloadOutline} />
-              {file.kind === 'flag' ? 'Flag' : 'Arms'}
-            </button>
-          {/each}
+        <div class="group">
+          <h3 class="eu-label">{wiki.files.length ? 'Pictures for the wiki' : 'For the wiki'}</h3>
+          {#if wiki.files.length}
+            <div class="eu-row">
+              {#each wiki.files as file (file.kind)}
+                <button type="button" class="eu-btn" data-click="bounce" onclick={() => saveFile(file)}>
+                  <Line icon={lineDownloadOutline} />
+                  {file.kind === 'flag' ? 'Flag' : 'Arms'}
+                </button>
+              {/each}
+            </div>
+          {/if}
         </div>
         <p class="eu-help">
           {#if wiki.files.length}
@@ -670,13 +708,13 @@
 
   <!-- The card itself. On a wide screen it stays in view beside the steps while they scroll. -->
   <div class="stage" bind:this={stage}>
-    <section class="eu-card" aria-labelledby="result-title">
+    <section class="eu-card" id="step-result" aria-labelledby="result-title">
       {#if game && faces}
         <h2 class="eu-card-title" id="result-title">
           <Icon icon={faIdCard} /> {name}: {game.name} card, the {turned ? 'back' : 'front'} <span class="eu-count">1500 × 2100</span>
         </h2>
         <div class="table game-table">
-          <GameCard front={faces.front} back={faces.back} style={game.id} {name} words={description} still={ready && calm()} {masks} {tint} bind:turned bind:sealed={() => sealed, (still) => { if (!still) opened = [...opened, style]; }} />
+          <GameCard front={faces.front} back={faces.back} style={game.id} {name} words={description} still={ready && calm()} {masks} continent={continent || undefined} bind:this={table} bind:turned bind:sealed={() => sealed, (still) => { if (!still) opened = [...opened, style]; }} />
         </div>
       {:else}
         <h2 class="eu-card-title" id="result-title">
@@ -716,7 +754,11 @@
       </fieldset>
       {#if game}
         <div class="eu-row">
-          <button type="button" class="eu-btn" data-click="spin" disabled={sealed && !(ready && calm())} onclick={() => (turned = !turned)}><Icon icon={faRotate} /> Turn it over</button>
+          {#if sealed && !(ready && calm())}
+            <button type="button" class="eu-btn eu-btn--primary" onclick={() => table?.open()}><Icon icon={faBoxOpen} /> Open it</button>
+          {:else}
+            <button type="button" class="eu-btn" data-click="spin" onclick={() => (turned = !turned)}><Icon icon={faRotate} /> Turn it over</button>
+          {/if}
           {#if style === 'arcane'}
             <button type="button" class="eu-btn" data-click="tumble" data-tip="Another natural pattern for the frame" data-tip-side="top" onclick={repattern}><Icon icon={faLeaf} /> New pattern</button>
           {/if}
@@ -769,11 +811,27 @@
     align-items: start;
   }
 
+  .card-tool {
+    /* How tall the steps' bar is: the card and every jump to a step stop under it. */
+    --steps-bar: 3rem;
+  }
+
   .controls {
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
     min-width: 0;
+  }
+
+  /* A few buttons that belong together, under a small heading of their own. */
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .group h3 {
+    margin: 0;
   }
 
   .sections {
@@ -843,8 +901,8 @@
   /* The card stays in view beside the steps on a wide screen. */
   .stage {
     position: sticky;
-    /* Below the name's line, which the shell keeps at the top of the window. */
-    top: calc(var(--eu-sticky-top, 0px) + var(--space-4));
+    /* Below the name's line, which the shell keeps at the top of the window, and the steps' bar. */
+    top: calc(var(--eu-sticky-top, 0px) + var(--steps-bar) + var(--space-4));
     min-width: 0;
   }
 

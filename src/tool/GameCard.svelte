@@ -12,16 +12,21 @@
    * The foil style ("holo") has three kinds of light, each cut to its part of the card with a
    * mask (see holo.ts): beams of colour in the window behind the flag and arms, a hologram of
    * the nation's own arms across the rest of the card, and a criss-cross radiance on the edge.
-   * Every style arrives wrapped, and a press opens it: the foil style in a foil pack, the spell
-   * style in a booster, the numbers style in a box with a lid. Each carries the Eurth yurt.
+   * Every style arrives wrapped: the foil style in a sleeve, the spell style in a booster, the
+   * numbers style in a box, each a picture drawn by wrapper.ts with the Eurth yurt in a medallion.
+   * A press rips it in two along a ragged line that is different every time (tear.ts), and the
+   * card is underneath. The button under the table opens it too (the `open` this component gives).
    *
    * With reduced motion (the device's setting or the footer's switch) nothing tilts or shines,
    * there is no wrapper, and the card turns over at once.
    */
   import yurtMark from '@eurth/style/assets/eurth-yurt.svg?raw';
   import { HoverTilt } from 'hover-tilt';
-  import type { StyleId } from '../card/deck.ts';
+  import type { ContinentId, StyleId } from '../card/deck.ts';
+  import { dataAddress } from '../card/render.ts';
+  import { wrapperArt } from '../card/wrapper.ts';
   import type { HoloMasks } from './holo.ts';
+  import { tearOf, type Tear } from './tear.ts';
 
   let {
     front,
@@ -33,7 +38,7 @@
     turned = $bindable(false),
     sealed = $bindable(false),
     masks,
-    tint = '#5b6470',
+    continent,
   }: {
     /** The front and the back, as pictures. */
     front: string;
@@ -47,53 +52,59 @@
     still?: boolean;
     /** Whether the back is showing. */
     turned?: boolean;
-    /** Whether the card is still in its wrapper: a foil pack, a booster, or a box with a lid. */
+    /** Whether the card is still in its wrapper: a sleeve, a booster or a box. */
     sealed?: boolean;
     /** Where the foil style's light falls, on each side. */
     masks?: { front: HoloMasks; back: HoloMasks };
-    /** The continent's colour, for the pack. */
-    tint?: string;
+    /** The nation's continent, for the wrapper's colour. */
+    continent?: ContinentId | undefined;
   } = $props();
 
-  let opening = $state(false);
   const packed = $derived(sealed && !still);
-  // The Eurth yurt, as it is, for the front of the wrapper. A picture, like everything else here.
-  const yurt = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(yurtMark)}`;
+  // The wrapper, as a picture. The yurt goes in as the suite's own file, unchanged.
+  const art = $derived(dataAddress(wrapperArt({ style, continent, name, yurt: yurtMark })));
   // What each style comes wrapped in, in words.
-  const WRAPPER = {
-    holo: { what: 'A sealed foil pack', line: 'One foil card' },
-    arcane: { what: 'A sealed booster', line: 'One spell card' },
-    trumps: { what: 'A closed card box', line: 'Six numbers to play' },
-  } as const;
+  const WRAPPER = { holo: 'A sealed card sleeve', arcane: 'A sealed booster', trumps: 'A sealed card box' } as const;
+  // The rip, once it has started: where the wrapper tears, and which way.
+  let tear = $state.raw<Tear>();
+  const RIP = 950;
 
-  // The pack comes apart, then it is gone: the card was under it all along.
-  function open() {
-    if (opening) return;
-    opening = true;
+  /** Rips the wrapper open; the card was under it all along. */
+  export function open() {
+    if (tear || !packed) return;
+    tear = tearOf();
     setTimeout(() => {
       sealed = false;
-      opening = false;
-    }, 850);
+      tear = undefined;
+    }, RIP);
   }
 </script>
 
 <div class="holder">
   {#if packed}
-    <button type="button" class={['pack', style, opening && 'opening']} style:--tint={tint} aria-label={`${WRAPPER[style].what} with ${name}'s card inside. Press to open it.`} onclick={open}>
-      <span class="crimp top"></span>
-      <span class="wrap">
-        <span class="rays"></span>
-        <span class="burst">{WRAPPER[style].line}</span>
-        <span class="emblem"><img src={yurt} alt="" width="257" height="257" /></span>
-        <span class="label">
-          <strong>{name}</strong>
-          <span class="press">Press to open</span>
-        </span>
-      </span>
-      <span class="crimp foot"></span>
-    </button>
+    <div class="packing">
+      <HoverTilt class="tilt" tiltFactor={tear ? 0 : 1.1} scaleFactor={tear ? 1 : 1.04} glareIntensity={0} shadow={!tear} shadowBlur={30} exitDelay={120}>
+        <button type="button" class={['pack', tear && 'ripping']} aria-label={`${WRAPPER[style]} with ${name}'s card inside. Open it.`} onclick={open}>
+          <span class="whole">
+            <img src={art} alt="" width="750" height="1050" draggable="false" />
+            <span class="gloss"></span><span class="sheen"></span>
+          </span>
+          {#if tear}
+            {#each [tear.left, tear.right] as half, index (index)}
+              <span class="half" style:--hinge-x="{tear.hinge.x}%" style:--hinge-y="{tear.hinge.y}%" style:--away={index ? 1 : -1} style:--spin={(index ? 1 : -1) * (tear.fromTop ? 1 : -1)}>
+                <span class="inside" style:clip-path={half.inside}></span>
+                <img src={art} alt="" width="750" height="1050" draggable="false" style:clip-path={half.face} />
+              </span>
+            {/each}
+            {#each tear.scraps as scrap, index (index)}
+              <i class="scrap" style:left="{scrap.x}%" style:top="{scrap.y}%" style:width="{scrap.size}%" style:clip-path={scrap.shape} style:--dx="{scrap.dx}%" style:--dy="{scrap.dy}%" style:--turn="{scrap.turn}deg" style:animation-delay="{120 + index * 25}ms"></i>
+            {/each}
+          {/if}
+        </button>
+      </HoverTilt>
+    </div>
   {/if}
-  <div class={['under', packed && !opening && 'hidden', opening && 'rising']} inert={packed && !opening}>
+  <div class={['under', packed && !tear && 'hidden', tear && 'rising']} inert={packed && !tear}>
     <HoverTilt class="tilt" tiltFactor={still ? 0 : 1.5} scaleFactor={still ? 1 : 1.07} glareIntensity={0} shadow={!still} shadowBlur={28} exitDelay={120}>
       <button
         type="button"
@@ -144,7 +155,7 @@
   }
 
   .under.rising {
-    animation: rise 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: rise 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 
   @keyframes rise {
@@ -351,319 +362,149 @@
     }
   }
 
-  /* The wrapper. Three kinds, one for each style, built from the same parts: two ends (top and
-     foot), a face (wrap) with rays, a burst, the yurt in an emblem, and a label. Words sit on
-     white or on near-black, whatever the continent's colour. */
-  .pack {
-    --ink: #16181d;
+  /* The wrapper: one picture over the card, a little larger than it, that leans with the pointer
+     and catches the light. */
+  .packing {
     position: absolute;
-    inset: -2.5% -3.5%;
+    inset: -2%;
     z-index: 2;
-    display: flex;
-    flex-direction: column;
+  }
+
+  .pack {
+    --x: var(--hover-tilt-x, 0.5);
+    --y: var(--hover-tilt-y, 0.5);
+    --on: var(--hover-tilt-opacity, 0);
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 750 / 1050;
     padding: 0;
     border: 0;
+    border-radius: 5% / 3.6%;
     background: none;
-    color: var(--ink);
     cursor: pointer;
-    font: inherit;
-    filter: drop-shadow(0 10px 14px rgb(0 0 0 / 0.28));
     -webkit-tap-highlight-color: transparent;
   }
 
-  .pack:hover .emblem,
-  .pack:focus-visible .emblem {
-    transform: scale(1.06) rotate(-3deg);
-  }
-
-  .crimp {
-    flex: none;
-    height: 7%;
-  }
-
-  .wrap {
-    position: relative;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 5%;
-    overflow: hidden;
-  }
-
-  .rays {
+  .pack img {
     position: absolute;
-    inset: -30%;
-    background: repeating-conic-gradient(from 0deg at 50% 46%, rgb(255 255 255 / 0.34) 0 7.5deg, transparent 7.5deg 15deg);
-    -webkit-mask-image: radial-gradient(circle at 50% 46%, #000 12%, transparent 62%);
-    mask-image: radial-gradient(circle at 50% 46%, #000 12%, transparent 62%);
-    animation: turn 40s linear infinite;
-  }
-
-  @keyframes turn {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  .emblem {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 46%;
-    aspect-ratio: 1;
-    border: 5px solid var(--ink);
-    border-radius: 50%;
-    background: #ffffff;
-    box-shadow:
-      0 0 0 6px var(--tint),
-      0 0 0 9px var(--ink),
-      inset 0 -10px 0 rgb(0 0 0 / 0.08);
-    transition: transform 0.25s ease;
-  }
-
-  .emblem img {
+    inset: 0;
     display: block;
-    width: 74%;
-    height: auto;
+    width: 100%;
+    height: 100%;
+    user-select: none;
   }
 
-  .label {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-1);
-    max-width: 84%;
-    padding: var(--space-2) var(--space-4);
-    border: 3px solid var(--ink);
-    border-radius: var(--radius-md);
-    background: #ffffff;
-    text-align: center;
-    font: var(--type-body);
-  }
-
-  .label strong {
-    font: var(--type-heading);
-  }
-
-  .press {
-    padding: 0 var(--space-3);
-    border-radius: 999px;
-    background: var(--ink);
-    color: #ffffff;
-    font-weight: 700;
-  }
-
-  .burst {
+  .whole {
     position: absolute;
-    top: 5%;
-    left: -2%;
-    padding: var(--space-1) var(--space-6) var(--space-1) var(--space-4);
-    background: var(--ink);
-    color: #ffffff;
-    font: var(--type-body-sm);
-    font-weight: 700;
-    transform: rotate(-8deg);
-    clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 0 100%);
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    filter: drop-shadow(0 8px 12px rgb(0 0 0 / 0.3));
+    /* A wrapper waiting to be opened breathes a little. */
+    animation: breathe 3.6s ease-in-out infinite;
   }
 
-  /* 1. The foil pack: saw-tooth ends, a seam down the back, a sheen that crosses it. */
-  .holo .crimp,
-  .arcane .crimp {
-    background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--tint) 50%, #ffffff) 0 4px, color-mix(in srgb, var(--tint) 70%, #000000) 4px 8px);
-  }
-
-  .holo .top,
-  .arcane .top {
-    -webkit-mask:
-      conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 16px 30% repeat-x,
-      linear-gradient(#000 0 0) bottom / 100% 71% no-repeat;
-    mask:
-      conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 16px 30% repeat-x,
-      linear-gradient(#000 0 0) bottom / 100% 71% no-repeat;
-  }
-
-  .holo .foot,
-  .arcane .foot {
-    -webkit-mask:
-      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 16px 30% repeat-x,
-      linear-gradient(#000 0 0) top / 100% 71% no-repeat;
-    mask:
-      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 16px 30% repeat-x,
-      linear-gradient(#000 0 0) top / 100% 71% no-repeat;
-  }
-
-  .holo .wrap {
-    background:
-      linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.6) 32%, transparent 44%, transparent 62%, rgb(255 255 255 / 0.35) 72%, transparent 84%),
-      linear-gradient(90deg, rgb(0 0 0 / 0.28), transparent 7%, transparent 93%, rgb(0 0 0 / 0.28)),
-      linear-gradient(125deg, hsl(350 90% 70% / 0.6), hsl(50 100% 70% / 0.6), hsl(150 80% 65% / 0.6), hsl(200 95% 70% / 0.6), hsl(280 95% 75% / 0.6)),
-      linear-gradient(180deg, color-mix(in srgb, var(--tint) 70%, #ffffff), var(--tint) 40%, color-mix(in srgb, var(--tint) 65%, #000000));
-    background-size:
-      220% 100%,
-      auto,
-      auto,
-      auto;
-    background-blend-mode: normal, normal, soft-light, normal;
-    animation: gleam 4.5s ease-in-out infinite;
-  }
-
-  @keyframes gleam {
-    0%,
-    40% {
-      background-position:
-        120% 0,
-        0 0,
-        0 0,
-        0 0;
-    }
-
-    100% {
-      background-position:
-        -60% 0,
-        0 0,
-        0 0,
-        0 0;
+  @keyframes breathe {
+    50% {
+      transform: translateY(-0.8%) rotate(-0.5deg);
     }
   }
 
-  /* 2. The booster: near-black, with the continent's colour glowing through, a ruled border
-     and a book face. The yurt sits under a pointed arch. */
-  .arcane .wrap {
-    background:
-      linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.16) 42%, transparent 54%),
-      radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--tint) 70%, #ffffff) 0%, var(--tint) 26%, #1b1c20 72%);
-    background-size:
-      220% 100%,
-      auto;
-    font-family: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
-    animation: gleam 6s ease-in-out infinite;
-  }
-
-  .arcane .wrap::after {
-    content: '';
+  /* Light on the wrapping: a soft spot where the pointer is, and a band that crosses it now and then. */
+  .gloss,
+  .sheen {
     position: absolute;
-    inset: 3.5%;
-    border: 2px solid #f7f5f0;
-    outline: 1px solid #f7f5f0;
-    outline-offset: 5px;
+    inset: 0;
+    border-radius: inherit;
     pointer-events: none;
   }
 
-  .arcane .rays {
-    background: repeating-conic-gradient(from 0deg at 50% 46%, rgb(255 255 255 / 0.16) 0 3deg, transparent 3deg 12deg);
+  .gloss {
+    background: radial-gradient(circle at calc(var(--x) * 100%) calc(var(--y) * 100%), rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.12) 28%, transparent 55%);
+    mix-blend-mode: soft-light;
+    opacity: calc(0.35 + var(--on) * 0.65);
   }
 
-  .arcane .emblem {
-    width: 44%;
-    aspect-ratio: 5 / 6;
-    border-radius: 50% 50% 8% 8% / 42% 42% 6% 6%;
-    background: #f7f5f0;
+  .sheen {
+    background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.5) 48%, rgb(255 255 255 / 0.12) 54%, transparent 62%);
+    background-size: 260% 100%;
+    mix-blend-mode: overlay;
+    animation: sheen 5.5s ease-in-out infinite;
   }
 
-  .arcane .label,
-  .arcane .label strong,
-  .arcane .burst {
-    font-family: inherit;
-  }
+  @keyframes sheen {
+    0%,
+    55% {
+      background-position: 130% 0;
+    }
 
-  .arcane .label {
-    border-radius: 4px;
-    background: #f7f5f0;
-  }
-
-  .arcane .burst {
-    top: auto;
-    bottom: 6%;
-    left: 50%;
-    padding: var(--space-1) var(--space-4);
-    transform: translateX(-50%);
-    clip-path: none;
-    background: none;
-    color: #ffffff;
-    font-style: italic;
-    text-shadow: 0 0 0 #1b1c20;
-  }
-
-  /* 3. The box: a lid with a thumb notch, and a body with the name on a white front. */
-  .trumps .top {
-    position: relative;
-    z-index: 1;
-    height: 20%;
-    border: 3px solid var(--ink);
-    border-radius: 12px 12px 0 0;
-    background:
-      radial-gradient(circle at 50% 100%, #ffffff 0 13%, var(--ink) 13% 15%, transparent 15%),
-      linear-gradient(180deg, color-mix(in srgb, var(--tint) 75%, #ffffff), var(--tint) 70%, color-mix(in srgb, var(--tint) 70%, #000000));
-    transform-origin: 50% 0;
-  }
-
-  .trumps .foot {
-    height: 3.5%;
-    border: 3px solid var(--ink);
-    border-top: 0;
-    border-radius: 0 0 12px 12px;
-    background: color-mix(in srgb, var(--tint) 60%, #000000);
-  }
-
-  .trumps .wrap {
-    gap: 4%;
-    border-inline: 3px solid var(--ink);
-    background:
-      linear-gradient(90deg, rgb(0 0 0 / 0.16), transparent 5%, transparent 95%, rgb(0 0 0 / 0.16)),
-      linear-gradient(180deg, var(--tint) 0 9%, var(--ink) 9% 10%, #ffffff 10% 86%, var(--ink) 86% 87%, var(--tint) 87%);
-  }
-
-  .trumps .rays {
-    background: repeating-conic-gradient(from 0deg at 50% 46%, color-mix(in srgb, var(--tint) 30%, #ffffff) 0 7.5deg, transparent 7.5deg 15deg);
-  }
-
-  .trumps .emblem {
-    width: 40%;
-  }
-
-  .trumps .burst {
-    top: 14%;
-  }
-
-  /* Opening. A pack tears across the top and drops away; the box's lid swings up first. */
-  .pack.opening .top {
-    animation: tear 0.7s ease-in both;
-  }
-
-  .pack.opening .wrap,
-  .pack.opening .foot {
-    animation: drop 0.8s ease-in both;
-  }
-
-  .trumps.opening .top {
-    animation: lift 0.7s ease-in both;
-  }
-
-  @keyframes tear {
     100% {
-      transform: translate(18%, -260%) rotate(14deg);
-      opacity: 0;
+      background-position: -90% 0;
     }
   }
 
-  @keyframes lift {
-    45% {
-      transform: perspective(600px) rotateX(70deg);
+  /* The rip. The whole wrapper gives way to its two halves, which hinge on the far end of the
+     tear, open like a V from the end where it started, and fall away. */
+  .ripping .whole {
+    animation: none;
+    opacity: 0;
+    transition: opacity 0s 70ms;
+  }
+
+  .half {
+    position: absolute;
+    inset: 0;
+    transform-origin: var(--hinge-x) var(--hinge-y);
+    filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.3));
+    animation: rip 0.95s cubic-bezier(0.5, 0, 0.75, 0.4) both;
+  }
+
+  /* The bare inside of the wrapping, which shows as a pale rim along the torn edge. */
+  .inside {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, #ffffff, #d9dde3 40%, #f6f7f9 60%, #c4c9d1);
+  }
+
+  @keyframes rip {
+    0%,
+    7% {
+      transform: none;
+      opacity: 1;
+    }
+
+    16% {
+      transform: rotate(calc(var(--spin) * 2.5deg));
+    }
+
+    46% {
+      transform: translate(calc(var(--away) * 4%), 0) rotate(calc(var(--spin) * 13deg));
       opacity: 1;
     }
 
     100% {
-      transform: perspective(600px) rotateX(110deg) translateY(-40%);
+      transform: translate(calc(var(--away) * 85%), 34%) rotate(calc(var(--spin) * 38deg));
       opacity: 0;
     }
   }
 
-  @keyframes drop {
+  .scrap {
+    position: absolute;
+    aspect-ratio: 1;
+    background: linear-gradient(135deg, #ffffff, #c4c9d1);
+    opacity: 0;
+    animation: scatter 0.75s cubic-bezier(0.2, 0.6, 0.4, 1) both;
+  }
+
+  @keyframes scatter {
+    0% {
+      transform: none;
+      opacity: 1;
+    }
+
     100% {
-      transform: translateY(70%);
+      transform: translate(var(--dx), var(--dy)) rotate(var(--turn));
       opacity: 0;
     }
   }
@@ -686,11 +527,10 @@
       display: none;
     }
 
-    .wrap,
-    .rays,
-    .pack.opening .top,
-    .pack.opening .wrap,
-    .pack.opening .foot,
+    .whole,
+    .sheen,
+    .half,
+    .scrap,
     .under.rising {
       animation: none;
     }

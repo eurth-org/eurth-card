@@ -542,7 +542,7 @@ function seedOf(name: string): number {
 
 // Small symbols, each drawn in a 24 by 24 box, for the things a card names: its strengths, its
 // keywords, and the headings on its back. Drawn for Card; a symbol always sits beside its word.
-const ICONS = {
+export const ICONS = {
   sword: '<path d="M20.5 2H17L7.5 11.5l3 3L20.5 5.5zM6.1 12.9l-1.4 1.4 1.6 1.6-3.8 3.8 1.8 1.8 3.8-3.8 1.6 1.6 1.4-1.4z"/>',
   shield: '<path d="M12 2l8 3v6c0 5.2-3.3 9-8 11-4.7-2-8-5.8-8-11V5z"/>',
   spark: '<path d="M12 1.500l2.5 8L22.5 12l-8 2.500L12 22.500l-2.5-8L1.5 12l8-2.500z"/>',

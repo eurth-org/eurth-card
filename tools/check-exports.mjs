@@ -221,6 +221,15 @@ try {
 
   // 7. The game styles: each tilts on a real button, turns over by keyboard, and downloads
   // either side at 1500 x 2100; the link brings the style and the continent back.
+  // The steps' bar: every step has a link, and the one jumped to is marked as the current one.
+  const steps = fifth.locator('nav[data-steps-bar] a');
+  if ((await steps.count()) < 6) fail('the bar should link to each of the six steps');
+  await fifth.locator('nav[data-steps-bar] a[href="#step-share"]').click();
+  await fifth.waitForFunction(() => document.querySelector('nav[data-steps-bar] a[aria-current]')?.getAttribute('href') === '#step-share', null, { timeout: 5000 }).catch(() => fail('the bar should mark Save & share after a jump to it'));
+  // Copy picture sits with the picture's two downloads.
+  const pictureRow = fifth.locator('#step-share .group').first();
+  for (const label of ['PNG', 'WebP', 'Copy picture']) if (!(await pictureRow.getByRole('button', { name: label, exact: true }).count())) fail(`${label} should be in the picture's group of Save & share`);
+
   // They wait behind one question first: a wrong answer gets a joke, the right one opens them.
   if (await fifth.locator('input[name="style"][value="holo"]').count()) fail('the game styles should be locked at first');
   await fifth.getByRole('button', { name: 'Locked' }).click();
@@ -237,8 +246,13 @@ try {
     // Each style arrives wrapped; the wrapper opens by keyboard, and the card is under it.
     const wrapper = fifth.locator('button.pack');
     await wrapper.waitFor({ timeout: 5000 }).catch(() => fail(`${style}: the card should arrive wrapped`));
-    await wrapper.focus();
-    await fifth.keyboard.press('Enter');
+    if (!(await wrapper.locator('img').first().getAttribute('src'))?.startsWith('data:image/svg+xml')) fail(`${style}: the wrapper should be a picture`);
+    // One opens from the button under the table, the others from the wrapper itself.
+    if (style === 'holo') await fifth.getByRole('button', { name: 'Open it', exact: true }).click();
+    else {
+      await wrapper.focus();
+      await fifth.keyboard.press('Enter');
+    }
     await wrapper.waitFor({ state: 'detached', timeout: 5000 }).catch(() => fail(`${style}: the wrapper should open`));
     const game = fifth.locator('button.game');
     await game.waitFor({ timeout: 5000 }).catch(() => fail(`${style}: no game card on the table`));
@@ -265,7 +279,7 @@ try {
   if (!(await sixth.locator('input[name="style"][value="trumps"]').isChecked())) fail('a link should bring the card style back');
   if ((await sixth.locator('#continent').inputValue()) !== 'EU') fail('a link should bring the continent back');
   if (!(await sixth.locator('#result-title').textContent())?.includes('Typedland')) fail('a link should bring the typed name back');
-  console.log('The three game styles: locked until the question is answered, each unwrapped and turned over by keyboard; each downloads its side at 1500 x 2100, and comes back from its link with its continent.');
+  console.log("The steps' bar marks where the visitor is, and the picture's buttons sit together. The three game styles: locked until the question is answered, each unwrapped (one from Open it) and turned over by keyboard; each downloads its side at 1500 x 2100, and comes back from its link with its continent.");
   await sixth.close();
   await fifth.close();
 

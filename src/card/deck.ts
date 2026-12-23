@@ -61,15 +61,36 @@ export function continentOf(id: unknown): Continent | undefined {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Ratings: 1 to 10, from fixed bands. Sizes grow by orders of magnitude, so most bands are read
-// on a log scale: a nation of 100,000 still gets a 1 and not a zero, and a giant can't push
-// everyone else down to nothing.
+// Ratings: 1 to 10, by where a number stands among Eurth's own nations. A 1 is the lowest tenth
+// of them, a 10 the highest tenth: a nation of 12.5 million is a 3, because seven in ten of
+// Eurth's nations have more people than that. Rated against the real wurld's giants, or along a
+// straight line from Eurth's smallest to its largest, nearly every nation would land on the same
+// two or three steps.
+//
+// The cut points are the nine marks between Eurth's tenths, read from the statistics of the
+// nations (the file an.eurth.org serves, 113 nations, on 23 December 2026) and fixed here: the
+// card asks nothing of the network, and the same number always gets the same rating. GDP is
+// people times GDP for each person. The armed forces rest on the 21 nations that give a count
+// of active personnel. Eurth's statistics hold no life expectancy yet, so that one keeps a
+// straight band of its own.
 
-/** A value on a log scale between two fixed ends, as a whole number from 1 to 10. */
-export function logRating(value: number, low: number, high: number): number {
-  if (!(value > 0)) return 1;
-  const share = (Math.log10(value) - Math.log10(low)) / (Math.log10(high) - Math.log10(low));
-  return Math.min(10, Math.max(1, Math.round(1 + 9 * share)));
+/** The nine marks between the tenths of Eurth's nations, lowest first. */
+export const DECILES = {
+  population: [5.84e6, 9.98e6, 1.34e7, 1.8e7, 2.24e7, 2.63e7, 3.46e7, 4.8e7, 6.83e7],
+  gdp: [9.53e10, 2.01e11, 2.8e11, 3.39e11, 4.39e11, 5.67e11, 7.31e11, 1.08e12, 1.91e12],
+  gdpPerPerson: [8450, 10_900, 14_400, 17_600, 19_400, 24_100, 30_600, 38_600, 47_700],
+  area: [34_200, 77_500, 190_000, 244_000, 280_000, 329_000, 413_000, 528_000, 668_000],
+  forces: [100_000, 150_000, 172_000, 205_000, 226_000, 239_000, 336_000, 450_000, 510_000],
+} as const;
+
+/** The fixed ends of the one band that is not read from Eurth's nations. */
+export const BANDS = {
+  lifeExpectancy: [50, 86],
+} as const;
+
+/** Which tenth a value falls in, from 1 (the lowest) to 10 (the highest). */
+export function decileRating(value: number, marks: readonly number[]): number {
+  return 1 + marks.filter((mark) => value >= mark).length;
 }
 
 /** A value on a straight scale between two fixed ends, as a whole number from 1 to 10. */
@@ -77,16 +98,6 @@ export function linearRating(value: number, low: number, high: number): number {
   const share = (value - low) / (high - low);
   return Math.min(10, Math.max(1, Math.round(1 + 9 * share)));
 }
-
-/** The fixed ends of each band: where a 1 stops and a 10 starts. */
-export const BANDS = {
-  population: [1e5, 1e9],
-  gdp: [1e9, 2e13],
-  gdpPerPerson: [1e3, 1e5],
-  area: [1e3, 1e7],
-  forces: [1e3, 2e6],
-  lifeExpectancy: [50, 86],
-} as const;
 
 export interface Ratings {
   population?: number;
@@ -97,15 +108,15 @@ export interface Ratings {
   lifeExpectancy?: number;
 }
 
-/** Each number the card has, rated 1 to 10 on its own band. A number the profile lacks stays out. */
+/** Each number the card has, rated 1 to 10. A number the profile lacks stays out. */
 export function ratings(data: CardData): Ratings {
   const out: Ratings = {};
   const { population, gdpUsd, areaKm2, activeMilitary, lifeExpectancy } = data;
-  if (population !== undefined) out.population = logRating(population, ...BANDS.population);
-  if (gdpUsd !== undefined) out.gdp = logRating(gdpUsd, ...BANDS.gdp);
-  if (gdpUsd !== undefined && population) out.gdpPerPerson = logRating(gdpUsd / population, ...BANDS.gdpPerPerson);
-  if (areaKm2 !== undefined) out.area = logRating(areaKm2, ...BANDS.area);
-  if (activeMilitary !== undefined) out.forces = logRating(activeMilitary, ...BANDS.forces);
+  if (population !== undefined) out.population = decileRating(population, DECILES.population);
+  if (gdpUsd !== undefined) out.gdp = decileRating(gdpUsd, DECILES.gdp);
+  if (gdpUsd !== undefined && population) out.gdpPerPerson = decileRating(gdpUsd / population, DECILES.gdpPerPerson);
+  if (areaKm2 !== undefined) out.area = decileRating(areaKm2, DECILES.area);
+  if (activeMilitary !== undefined) out.forces = decileRating(activeMilitary, DECILES.forces);
   if (lifeExpectancy !== undefined) out.lifeExpectancy = linearRating(lifeExpectancy, ...BANDS.lifeExpectancy);
   return out;
 }
