@@ -287,6 +287,49 @@ try {
   await sixth.close();
   await fifth.close();
 
+  // 8. Several profile files of one nation: picked together they are one nation; one more, with
+  // a nation loaded, is asked about (add or replace); dropped together they load as picked.
+  const whole = JSON.parse(readFileSync(profile, 'utf8'));
+  const part = (name) => ({ name: `calderwyn-${name}.eurth.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ meta: whole.meta, [name]: whole[name] })) });
+  const seventh = await context.newPage();
+  await seventh.goto(`${home}/`, { waitUntil: 'networkidle' });
+  const choose = async (files) => {
+    const [picker] = await Promise.all([seventh.waitForEvent('filechooser'), seventh.getByRole('button', { name: 'Load profile' }).first().click()]);
+    if (!picker.isMultiple()) fail('Load profile should take several files at once');
+    await picker.setFiles(files);
+  };
+  const chip = async (text, message) => seventh.waitForFunction((wanted) => document.querySelector('#sections-title')?.textContent?.includes(wanted), text, { timeout: 5000 }).catch(() => fail(message));
+  await choose([part('identity'), part('flag'), part('government')]);
+  await chip('3 of 10', 'three files picked together should make one nation with three sections');
+  if (!(await seventh.locator('.gathered').textContent())?.includes('Gathered from 3 files into one nation')) fail('step 1 should say what was gathered');
+  // One more file: Card asks, and "Add" keeps what is there.
+  await choose([part('arms')]);
+  const asked = seventh.getByRole('dialog', { name: /Add to .*, or replace it\?/ });
+  await asked.waitFor({ timeout: 5000 }).catch(() => fail('a file loaded onto a nation should be asked about'));
+  await asked.getByRole('button', { name: /^Add to / }).click();
+  await chip('4 of 10', 'adding a file should keep the nation and add its part');
+  if (!(await seventh.locator('.gathered').textContent())?.includes('coat of arms')) fail('step 1 should say what was added');
+  // "Keep mine" changes nothing; "Replace it" starts again from the file.
+  await choose([part('stats')]);
+  await asked.getByRole('button', { name: 'Keep mine' }).click();
+  await seventh.waitForTimeout(300);
+  if (!(await seventh.locator('#sections-title').textContent())?.includes('4 of 10')) fail('Keep mine should leave the nation as it was');
+  await choose([part('stats')]);
+  await asked.getByRole('button', { name: 'Replace it' }).click();
+  await chip('1 of 10', 'Replace it should start again from the file alone');
+  // Dropped together, with one file that is no profile: the two load, the third is named.
+  await seventh.getByRole('button', { name: 'Clear' }).first().click();
+  await seventh.evaluate((files) => {
+    const transfer = new DataTransfer();
+    for (const [name, text] of files) transfer.items.add(new File([text], name, { type: 'application/json' }));
+    document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+  }, [...[part('identity'), part('seats')].map((file) => [file.name, file.buffer.toString()]), ['holiday.json', '[]']]);
+  await chip('2 of 10', 'two files dropped together should make one nation');
+  const told = (await seventh.locator('.gathered').textContent()) ?? '';
+  if (!told.includes('Gathered from 2 files') || !told.includes('holiday.json')) fail('a dropped file that is no profile should be named, and the others loaded');
+  console.log('Several profile files: picked together and dropped together they are one nation; a file onto a loaded nation is asked about, and adds, replaces or leaves it.');
+  await seventh.close();
+
   if (errors.length) fail(`the page reported errors:\n    ${errors.join('\n    ')}`);
 } finally {
   await browser.close();

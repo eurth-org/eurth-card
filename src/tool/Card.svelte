@@ -14,8 +14,10 @@
    *     eurth.config.mjs or the list of tools.
    */
   import { faMarkdown, faWikipediaW } from '@fortawesome/free-brands-svg-icons';
-  import { faAddressCard, faBoltLightning, faCheck, faChevronDown, faCircleCheck, faEraser, faFileCode, faFileExport, faFloppyDisk, faFolderOpen, faIdCard, faImage, faLandmark, faLeaf, faBoxOpen, faListCheck, faLock, faPenToSquare, faRotate, faRotateLeft, faShareNodes, faSliders, faRankingStar, faUpRightAndDownLeftFromCenter, faWandMagicSparkles, faXmark } from '@fortawesome/free-solid-svg-icons';
-  import { createProfile, downloadProfile, getSection, pickProfile, profileDrop, setSection, type EurthProfile, type ProfileError } from '@eurth/profile';
+  import { faAddressCard, faBoltLightning, faCheck, faChevronDown, faCircleCheck, faEraser, faFileCode, faFileExport, faFloppyDisk, faFolderOpen, faIdCard, faImage, faLandmark, faLayerGroup, faLeaf, faBoxOpen, faListCheck, faLock, faPenToSquare, faRotate, faRotateLeft, faShareNodes, faSliders, faRankingStar, faUpRightAndDownLeftFromCenter, faWandMagicSparkles, faXmark } from '@fortawesome/free-solid-svg-icons';
+  import { createProfile, downloadProfile, getSection, setSection, type EurthProfile, type ProfileError } from '@eurth/profile';
+  import { gather, gatherNote } from '../card/gather.ts';
+  import { pickProfiles, profilesDrop, type Picked } from './files.ts';
   import { calm, copyPicture, download, fileSlug, markdownText, pictureFilename, playTones, toast } from '@eurth/style';
   import ExportPanel, { type ExportFormat } from '@eurth/style/components/ExportPanel.svelte';
   import Icon from '@eurth/style/components/Icon.svelte';
@@ -246,13 +248,51 @@
     toast(complete(card) ? 'A complete nation. The wurld salutes you.' : `${displayName(card)} is on the table.`);
   }
 
-  function loaded(next: EurthProfile) {
+  // What the last load did with its files, when it was more than loading one: said in step 1.
+  let gathered = $state('');
+  // Files that arrived while a nation was loaded, waiting for "add" or "replace".
+  let held = $state<Picked | null>(null);
+  let choice = $state<HTMLDialogElement>();
+
+  function loaded(next: EurthProfile, said = '') {
     profile = next;
     source = readCard(next);
     edits = {};
     added = {};
+    gathered = said;
     origin = 'profile';
     deal(source);
+  }
+
+  // One file is a nation. Several are one nation too: a file from each tool that saved without
+  // loading first. They are gathered into one profile, the newer of any part that comes twice.
+  // With `onto`, they are added to the nation that is loaded, and what was typed here stays.
+  function place(picked: Picked, onto?: EurthProfile) {
+    const result = gather(picked.profiles, onto);
+    if (!result) return;
+    const said = gatherNote(result, picked.refused, onto ? name : undefined);
+    if (!onto) return loaded(result.profile, said);
+    profile = result.profile;
+    source = readCard(result.profile);
+    gathered = said;
+    deal(data);
+  }
+
+  function took(picked: Picked) {
+    if (!picked.profiles.length) return refused(picked.refused.map(({ message }) => ({ path: '', message })));
+    // A nation is loaded already: more of the same nation, or another one? Only the person knows.
+    if (origin === 'profile' && profile) {
+      held = picked;
+      choice?.showModal();
+      return;
+    }
+    place(picked);
+  }
+
+  function decide(add: boolean) {
+    const picked = held;
+    choice?.close();
+    if (picked) place(picked, add && profile ? profile : undefined);
   }
 
   const refused = (errors: ProfileError[]) => toast(errors[0]?.message ?? "That file isn't a nation profile. Pick one that ends in .eurth.json.");
@@ -260,10 +300,8 @@
   // The first step has a Load profile of its own: loading is where a card begins. It opens the
   // same picker as the one in "Save & share".
   async function load() {
-    const result = await pickProfile();
-    if (!result) return;
-    if (result.ok) loaded(result.profile);
-    else refused(result.errors);
+    const picked = await pickProfiles();
+    if (picked) took(picked);
   }
 
   // Random: an invented nation, in the format, layout and colours already chosen.
@@ -369,8 +407,9 @@
     added = rest;
   }
 
-  // A profile file dropped anywhere on the page loads, as in every Eurth tool.
-  $effect(() => profileDrop(window, { onprofile: loaded, onerror: refused }));
+  // A profile file dropped anywhere on the page loads, as in every Eurth tool. Here several
+  // dropped together load as one nation.
+  $effect(() => profilesDrop(window, took));
 
   function saveProfile() {
     if (!saved) return;
@@ -581,7 +620,7 @@
       <h2 class="eu-card-title" id="nation-title"><span class="eu-step">1</span><Icon icon={faLandmark} /> Your nation</h2>
       <p class="eu-help">
         {#if origin === 'sample'}
-          This is {sample.name}, an example. Load your nation's profile, or drop the file anywhere on this page. No file? Press Clear and type your own.
+          This is {sample.name}, an example. Load your nation's profile, or drop its file anywhere on this page; several files of one nation can go in together. No file? Press Clear and type your own.
         {:else if origin === 'blank'}
           An empty card. Type a name to begin: every fact you add shows on the card at once.
         {:else if origin === 'random'}
@@ -589,9 +628,13 @@
         {:else if origin === 'link'}
           This card came from its link. The link holds the card, not the whole profile, so load the profile file to bring its other parts along.
         {:else}
-          Your profile is loaded. Nothing is kept in this browser: the card lives in its link, its picture and your profile file.
+          Your profile is loaded. Nothing is kept in this browser: the card lives in its link, its picture and your profile file. Load another file and Card
+          asks whether to add it to this nation.
         {/if}
       </p>
+      {#if origin === 'profile' && gathered}
+        <p class="eu-help gathered"><Icon icon={faLayerGroup} /> {gathered}</p>
+      {/if}
       <div class="eu-row">
         <button type="button" class="eu-btn eu-btn--primary" data-click="bounce" onclick={load}><Icon icon={faFolderOpen} /> Load profile</button>
       </div>
@@ -612,8 +655,9 @@
             <span class="eu-data">teland (1).eurth.json</span>: the newest is the one to keep.
           </p>
           <p>
-            <strong>Saved without loading first?</strong> Then you have a separate file with only that tool's part. Card reads one file at a time, so open the
-            fuller file in that tool, save again, and bring the result here.
+            <strong>Saved without loading first?</strong> Then you have a separate file with only that tool's part. Bring them all here: pick the files together
+            in Load profile, or drop them on this page together, and Card makes one nation of them. Where two files hold the same part, the newer one is kept.
+            Save profile then gives you the one file.
           </p>
           <p><strong>No file?</strong> You don't need one. Type what you know below, and that is a card.</p>
         </div>
@@ -942,6 +986,21 @@
       <span class="grow" aria-hidden="true"><Icon icon={faUpRightAndDownLeftFromCenter} /></span>
     </button>
   {/if}
+  <dialog class="eu-dialog" bind:this={choice} aria-labelledby="ask-title" onclose={() => (held = null)}>
+    <div class="eu-stack">
+      <h2 id="ask-title">Add to {name}, or replace it?</h2>
+      <p>
+        {name} is loaded. <strong>Add</strong> and {held?.profiles.length === 1 ? "the file's parts join" : `the ${held?.profiles.length ?? ''} files' parts join`} the ones
+        you have: where both hold the same part, the newer one is kept, and what you typed here stays. <strong>Replace</strong> and the card starts again from
+        {held?.profiles.length === 1 ? 'the file' : 'the files'} alone.
+      </p>
+      <div class="eu-row">
+        <button type="button" class="eu-btn eu-btn--primary" onclick={() => decide(true)}><Icon icon={faLayerGroup} /> Add to {name}</button>
+        <button type="button" class="eu-btn" onclick={() => decide(false)}><Icon icon={faFolderOpen} /> Replace it</button>
+        <button type="button" class="eu-btn" onclick={() => choice?.close()}>Keep mine</button>
+      </div>
+    </div>
+  </dialog>
   <dialog class="eu-dialog look" bind:this={large} aria-label={`${name}'s card`}>
     <div class="eu-dialog-top">
       <h2><Icon icon={faIdCard} /> {name}</h2>

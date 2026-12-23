@@ -119,7 +119,7 @@ export const TERMS: readonly Term[] = [
     id: 'profile-file',
     term: 'Profile file',
     definition:
-      'One small file, named after the nation and ending in .eurth.json, that carries a nation from one Eurth tool to the next. Each tool fills in its own section; the card reads them all.',
+      'One small file, named after the nation and ending in .eurth.json, that carries a nation from one Eurth tool to the next. Each tool fills in its own section; the card reads them all. A nation should have one; if it has several, Card gathers them into one.',
   },
   {
     id: 'seat-chart',
