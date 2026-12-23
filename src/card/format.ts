@@ -35,9 +35,12 @@ export function count(value: number): string {
   return group(Math.round(value));
 }
 
-/** Money in US dollars: "$512 billion", "$41,026". */
-export function money(usd: number): string {
-  return `$${count(usd)}`;
+/**
+ * Money: "$512 billion", "$41,026". A nation with a continent is a nation of Eurth, and Eurth
+ * counts in A$: "A$512 billion".
+ */
+export function money(amount: number, onEurth = false): string {
+  return `${onEurth ? 'A$' : '$'}${count(amount)}`;
 }
 
 /** "148,300 km²". */

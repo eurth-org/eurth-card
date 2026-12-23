@@ -117,7 +117,8 @@
   let dealt = $state(0);
   let moving = $state(false);
 
-  const data = $derived<CardData>({ ...withEdits(source, edits), ...added });
+  // A nation with a continent is a nation of Eurth: every sum of money on its card reads A$.
+  const data = $derived<CardData>({ ...withEdits(source, edits), ...added, ...(continent ? { onEurth: true } : {}) });
   // Number fields holding something that isn't a number, and the sections that hold typed facts.
   const bad = $derived(unread(edits));
   const typed = $derived(typedSections(edits));
@@ -412,7 +413,8 @@
     {#each list as field (field.id)}
       {@const wrong = bad.includes(field.id)}
       <label class="eu-field">
-        <span class="eu-label">{field.label}</span>
+        <!-- Once the nation has a continent, its money is Eurth's: the field says so too. -->
+        <span class="eu-label">{field.id === 'gdpUsd' && continent ? 'GDP in A$' : field.label}</span>
         <input
           class="eu-input"
           value={edits[field.id] ?? shown(source, field.id)}

@@ -138,7 +138,7 @@ export function traits(data: CardData): Trait[] {
   const perPerson = gdpUsd !== undefined && population ? gdpUsd / population : undefined;
   const density = population !== undefined && areaKm2 ? population / areaKm2 : undefined;
 
-  if (perPerson !== undefined && perPerson >= 50_000) out.push({ id: 'wealthy', name: 'Wealthy', reason: `${format.money(Math.round(perPerson))} for every person` });
+  if (perPerson !== undefined && perPerson >= 50_000) out.push({ id: 'wealthy', name: 'Wealthy', reason: `${format.money(Math.round(perPerson), data.onEurth)} for every person` });
   if (activeMilitary !== undefined && population && activeMilitary / population >= 0.01) {
     out.push({ id: 'militarist', name: 'Militarist', reason: `${format.percent((activeMilitary / population) * 100)} of the people under arms` });
   }
@@ -184,13 +184,13 @@ export function holoStats(data: CardData): HoloStats {
     out.moves.push({ kind: 'forces', name: 'Call to arms', detail: `${format.count(data.activeMilitary)} active troops`, damage: rated.forces * 10 });
   }
   if (rated.gdp !== undefined && data.gdpUsd !== undefined) {
-    out.moves.push({ kind: 'gdp', name: 'Market force', detail: `GDP of ${format.money(data.gdpUsd)}`, damage: rated.gdp * 10 });
+    out.moves.push({ kind: 'gdp', name: 'Market force', detail: `GDP of ${format.money(data.gdpUsd, data.onEurth)}`, damage: rated.gdp * 10 });
   }
   if (out.moves.length < 2 && rated.population !== undefined && data.population !== undefined) {
     out.moves.push({ kind: 'population', name: 'Strength in numbers', detail: `${format.count(data.population)} people`, damage: rated.population * 10 });
   }
   if (data.areaKm2 !== undefined) out.foot.push({ label: 'Area', value: format.area(data.areaKm2) });
-  if (data.gdpUsd !== undefined && data.population) out.foot.push({ label: 'Per person', value: format.money(Math.round(data.gdpUsd / data.population)) });
+  if (data.gdpUsd !== undefined && data.population) out.foot.push({ label: 'Per person', value: format.money(Math.round(data.gdpUsd / data.population), data.onEurth) });
   if (data.population !== undefined && data.areaKm2) {
     const density = format.density(data.population, data.areaKm2);
     if (density) out.foot.push({ label: 'Density', value: density });
@@ -368,8 +368,8 @@ export function trumpRows(data: CardData): TrumpRow[] {
   return [
     row('Population', population === undefined ? undefined : format.count(population), rated.population),
     row('Area', areaKm2 === undefined ? undefined : format.area(areaKm2), rated.area),
-    row('GDP', gdpUsd === undefined ? undefined : format.money(gdpUsd), rated.gdp),
-    row('GDP per person', gdpUsd === undefined || !population ? undefined : format.money(Math.round(gdpUsd / population)), rated.gdpPerPerson),
+    row('GDP', gdpUsd === undefined ? undefined : format.money(gdpUsd, data.onEurth), rated.gdp),
+    row('GDP per person', gdpUsd === undefined || !population ? undefined : format.money(Math.round(gdpUsd / population), data.onEurth), rated.gdpPerPerson),
     row('Armed forces', activeMilitary === undefined ? undefined : format.count(activeMilitary), rated.forces),
     row('Life expectancy', lifeExpectancy === undefined ? undefined : `${format.group(lifeExpectancy, 1)} years`, rated.lifeExpectancy),
   ];

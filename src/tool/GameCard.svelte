@@ -11,7 +11,8 @@
    *
    * The foil style ("holo") has three kinds of light, each cut to its part of the card with a
    * mask (see holo.ts): beams of colour in the window behind the flag and arms, a hologram of
-   * the nation's own arms across the rest of the card, and a criss-cross radiance on the edge.
+   * the nation's own arms on the plate the words sit on (only while the card is tilted), and a
+   * criss-cross radiance on the edge.
    * Every style arrives wrapped: the foil style in a sleeve, the spell style in a booster, the
    * numbers style in a box, each a picture drawn by wrapper.ts with the Eurth yurt in a medallion.
    * A press rips it in two along a ragged line that is different every time (tear.ts), and the
@@ -117,17 +118,20 @@
           <span class="side front">
             <img src={front} alt={turned ? '' : words} width="750" height="1050" />
             {#if style === 'holo' && masks}
-              <span class="region" style={masks.front.window}><i class="beams"></i></span>
-              <span class="region" style={masks.front.field}><i class="hologram" style={masks.front.hologram} class:plain={!masks.front.hologram}></i></span>
-              <span class="region" style={masks.front.edge}><i class="radiant"></i></span>
+              <span class="region window" style={masks.front.window}><i class="beams"></i></span>
+              <span class="region words" style={masks.front.field}><i class="hologram" style={masks.front.hologram}></i></span>
+              <span class="region edge" style={masks.front.edge}><i class="radiant"></i></span>
             {/if}
-            <span class="sparkle"></span><span class="glare"></span><span class="sweep"></span>
+            {#if style === 'holo' && masks}
+              <span class="region glitter" style={masks.front.glitter}><i class="sparkle"></i></span>
+            {/if}
+            <span class="glare"></span><span class="sweep"></span>
           </span>
           <span class="side back">
             <img src={back} alt={turned ? `The back of ${name}'s card: its seats, its history and its other facts.` : ''} width="750" height="1050" />
             {#if style === 'holo' && masks}
-              <span class="region" style={masks.back.field}><i class="hologram" style={masks.back.hologram} class:plain={!masks.back.hologram}></i></span>
-              <span class="region" style={masks.back.edge}><i class="radiant"></i></span>
+              <span class="region words" style={masks.back.field}><i class="hologram" style={masks.back.hologram}></i></span>
+              <span class="region edge" style={masks.back.edge}><i class="radiant"></i></span>
             {/if}
             <span class="glare"></span>
           </span>
@@ -240,7 +244,22 @@
     pointer-events: none;
   }
 
-  /* A part of the card, cut out with its mask (holo.ts); the light inside fills it. */
+  /* A part of the card, cut out with its mask (holo.ts); the light inside fills it. A masked
+     element is a group of its own, so the light can only mix with the card from here: a blend
+     mode on the light inside would mix with nothing, and lie flat over the words. */
+  .region.window {
+    mix-blend-mode: multiply;
+  }
+
+  /* Multiply only ever darkens: ink stays ink, and the pale plate takes the colour. */
+  .region.words {
+    mix-blend-mode: multiply;
+  }
+
+  .region.edge {
+    mix-blend-mode: color-dodge;
+  }
+
   .region > i {
     position: absolute;
     inset: 0;
@@ -258,7 +277,6 @@
     transform: scaleX(-1);
   }
 
-  .side > .sparkle,
   .side > .sweep {
     opacity: 0;
   }
@@ -274,29 +292,18 @@
       calc(var(--x) * 100%) calc(var(--y) * 100%),
       calc(var(--x) * 160%) 0;
     background-blend-mode: soft-light;
-    mix-blend-mode: multiply;
     filter: saturate(1.5) contrast(1.1);
     opacity: calc(0.6 + var(--on) * 0.4);
   }
 
-  /* The rest of the card: the nation's own arms, over and over, as a hologram. */
+  /* The plate the words sit on: the nation's own arms, over and over, as a hologram. Nothing of
+     it shows on a card at rest; it comes up as the card is tilted. */
   .hologram {
-    /* Overlay keeps dark words dark: the arms tint the pale plates and brighten the field,
-       and never sit on top of the text. */
-    background-image: repeating-linear-gradient(calc(125deg + (var(--x) - 0.5) * 70deg), var(--bright));
+    /* Soft colours, so the plate stays pale enough to read every word on it. */
+    background-image: repeating-linear-gradient(calc(125deg + (var(--x) - 0.5) * 70deg), var(--soft));
     background-size: 90% 90%;
     background-position: calc(var(--x) * 140%) calc(var(--y) * 140%);
-    mix-blend-mode: overlay;
-    opacity: calc(0.3 + var(--on) * 0.36);
-  }
-
-  /* No arms yet: diamonds stand in. */
-  .hologram.plain {
-    -webkit-mask-image: repeating-linear-gradient(45deg, #000 0 5px, transparent 5px 16px), repeating-linear-gradient(-45deg, #000 0 5px, transparent 5px 16px);
-    mask-image: repeating-linear-gradient(45deg, #000 0 5px, transparent 5px 16px), repeating-linear-gradient(-45deg, #000 0 5px, transparent 5px 16px);
-    -webkit-mask-size: auto;
-    mask-size: auto;
-    opacity: calc(0.12 + var(--on) * 0.4);
+    opacity: calc(var(--on) * 0.58);
   }
 
   /* The edge: a fine criss-cross that throws every colour back. */
@@ -313,14 +320,17 @@
       0 0,
       calc(var(--x) * 100%) calc(var(--y) * 100%);
     background-blend-mode: overlay, overlay, normal;
-    mix-blend-mode: color-dodge;
     filter: brightness(0.85) contrast(1.5) saturate(1.5);
     opacity: calc(0.55 + var(--on) * 0.45);
   }
 
-  /* Glitter that shows only where the light falls, and a glint that crosses the card now and
-     then while nobody is touching it. */
-  .holo .sparkle {
+  /* Glitter that shows only where the light falls, and never on the flag or the arms; and a
+     glint that crosses the card now and then while nobody is touching it. */
+  .region.glitter {
+    mix-blend-mode: color-dodge;
+  }
+
+  .sparkle {
     background-image:
       radial-gradient(circle, rgb(255 255 255 / 0.95) 0 1.2px, transparent 1.8px), radial-gradient(circle, rgb(255 255 255 / 0.85) 0 0.9px, transparent 1.4px),
       radial-gradient(circle, rgb(255 255 255 / 0.95) 0 1.7px, transparent 2.4px);
@@ -334,7 +344,6 @@
       calc(var(--y) * 30px) calc(var(--x) * -16px);
     -webkit-mask-image: radial-gradient(circle at calc(var(--x) * 100%) calc(var(--y) * 100%), #000 0%, rgb(0 0 0 / 0.4) 34%, transparent 68%);
     mask-image: radial-gradient(circle at calc(var(--x) * 100%) calc(var(--y) * 100%), #000 0%, rgb(0 0 0 / 0.4) 34%, transparent 68%);
-    mix-blend-mode: color-dodge;
     opacity: var(--on);
   }
 

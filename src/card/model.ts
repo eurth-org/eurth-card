@@ -118,6 +118,12 @@ export interface CardData {
   flag?: Picture;
   arms?: Picture;
 
+  /**
+   * True once the nation has a continent of Eurth: its money is then written in A$. Not part of
+   * the profile or the link; whoever draws the card sets it from the continent chosen.
+   */
+  onEurth?: boolean;
+
   // The key facts, in the card's order.
   capital?: string;
   population?: number;

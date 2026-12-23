@@ -223,10 +223,10 @@ function box(options: WrapperOptions, tint: string): string {
     return `<path d="M${CX} ${my}L${n(ax)} ${n(ay)}L${n(bx)} ${n(by)}z" fill="${light}"/>`;
   }).join('');
   const burst = Array.from({ length: 40 }, (_, index) => at(CX, my, index % 2 ? 196 : 222, index * 9).map(n).join(',')).join(' ');
-  const signs = (['people', 'land', 'coin', 'growth', 'sword', 'heart'] as const)
+  const signs = (['people', 'land', 'coin', 'growth', 'swords', 'heart'] as const)
     .map((sign, index) => {
       const x = 110 + index * 106;
-      return `<circle cx="${x}" cy="884" r="40" fill="${WHITE}" stroke="${INK}" stroke-width="4"/><g transform="translate(${x - 23} 861) scale(1.917)" fill="${INK}">${ICONS[sign]}</g>`;
+      return `<circle cx="${x}" cy="884" r="40" fill="${WHITE}" stroke="${INK}" stroke-width="4"/><g transform="translate(${x - 23} 861) scale(1.917)" fill="${INK}" font-family="${SANS}">${ICONS[sign]}</g>`;
     })
     .join('');
   return `<defs>${SHARED}

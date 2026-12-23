@@ -65,7 +65,7 @@ export function facts(data: CardData): Fact[] {
   add('population', 'Population', population === undefined ? undefined : format.count(population));
   add('government', 'Government', data.government);
   add('headOfState', 'Head of state', data.headOfState);
-  add('gdp', 'GDP', gdpUsd === undefined ? undefined : format.money(gdpUsd));
+  add('gdp', 'GDP', gdpUsd === undefined ? undefined : format.money(gdpUsd, data.onEurth));
   add(
     'currency',
     'Currency',
@@ -85,7 +85,7 @@ export function facts(data: CardData): Fact[] {
   add(
     'gdpPerPerson',
     'GDP per person',
-    gdpUsd === undefined || !population ? undefined : format.money(Math.round(gdpUsd / population)),
+    gdpUsd === undefined || !population ? undefined : format.money(Math.round(gdpUsd / population), data.onEurth),
   );
   add('demonym', 'Demonym', data.demonym);
   add(

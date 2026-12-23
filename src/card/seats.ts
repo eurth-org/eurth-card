@@ -117,6 +117,14 @@ export function seatChart(seats: Seats): SeatChart {
   };
 }
 
+/**
+ * How far the empty middle of the horseshoe reaches from its centre, as a share of the chart's
+ * width: the room there is for a figure to stand in.
+ */
+export function hollow(chart: SeatChart): number {
+  return ((chart.rows === 1 ? 1 : INNER) * (1 - 2 * chart.radius)) / 2 - chart.radius;
+}
+
 /** "The Moot · 151 seats", and what a dot stands for when it isn't one seat. */
 export function seatCaption(seats: Seats, chart: SeatChart): string {
   const count = `${group(chart.total)} ${chart.total === 1 ? 'seat' : 'seats'}`;

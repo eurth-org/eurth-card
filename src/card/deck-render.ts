@@ -15,11 +15,12 @@
 // Textures are drawn in lighter tones over the panels, so they can only add contrast.
 
 import { CONTINENTS, NO_CONTINENT_COLOUR, arcaneStats, holoStats, trumpRows, type ContinentId, type Move, type StyleId } from './deck.ts';
-import { facts, type FactId } from './facts.ts';
+import { facts, type Fact, type FactId } from './facts.ts';
+import { group as grouped } from './format.ts';
 import { SECTIONS, complete, displayName, type CardData, type Picture } from './model.ts';
 import { seeded, type Rng } from './random.ts';
 import { dataAddress, escape, mix } from './render.ts';
-import { seatCaption, seatChart } from './seats.ts';
+import { hollow, seatChart } from './seats.ts';
 import { estimate, fit, type Measure } from './text.ts';
 
 export const DECK_WIDTH = 750;
@@ -293,12 +294,8 @@ function rarity(ctx: Ctx, cx: number, cy: number): void {
 // ---------------------------------------------------------------------------------------------
 // The monster style: a bright card with a foil frame, tokens beside each move and big numbers.
 
-/** The symbol on a move's tokens, drawn in a 24 by 24 box: crossed blades, a coin, a crowd. */
-const SYMBOLS: Record<Move['kind'], string> = {
-  forces: '<path d="M5 4l9.5 9.5-2 2L3 6V4zM19 4l-9.5 9.5 2 2L21 6V4zM7.2 15.6l1.6 1.6-3 3-1.6-1.6zM16.8 15.6l-1.6 1.6 3 3 1.6-1.6z"/>',
-  gdp: '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2.6a6.4 6.4 0 1 1 0 12.8 6.4 6.4 0 0 1 0-12.8zM11 7.5h2v9h-2z"/>',
-  population: '<circle cx="12" cy="7.6" r="3.4"/><path d="M5 20.5c0-4.4 3-7 7-7s7 2.6 7 7z"/><circle cx="4.8" cy="10.4" r="2.3"/><circle cx="19.2" cy="10.4" r="2.3"/>',
-};
+/** The symbol on a move's tokens: crossed swords, the sign for money, two people. */
+const SYMBOLS: Record<Move['kind'], IconName> = { forces: 'swords', gdp: 'coin', population: 'people' };
 
 /** One token: a disc in the continent's colour, lit from the top left, with its symbol. */
 function token(ctx: Ctx, kind: Move['kind'], cx: number, cy: number, r: number): void {
@@ -306,7 +303,7 @@ function token(ctx: Ctx, kind: Move['kind'], cx: number, cy: number, r: number):
   ctx.parts.push(
     `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="url(#frame)" stroke="${INK}" stroke-width="2.5"/>`,
     `<ellipse cx="${n(cx - r * 0.25)}" cy="${n(cy - r * 0.42)}" rx="${n(r * 0.5)}" ry="${n(r * 0.26)}" fill="${WHITE}" opacity="0.45"/>`,
-    `<g transform="translate(${n(cx - r * 0.62)} ${n(cy - r * 0.62)}) scale(${n((r * 1.24) / 24)})" fill="${glyph}">${SYMBOLS[kind]}</g>`,
+    `<g transform="translate(${n(cx - r * 0.62)} ${n(cy - r * 0.62)}) scale(${n((r * 1.24) / 24)})" fill="${glyph}" font-family="${escape(ctx.sans)}">${ICONS[SYMBOLS[kind]]}</g>`,
   );
 }
 
@@ -543,30 +540,48 @@ function seedOf(name: string): number {
 // Small symbols, each drawn in a 24 by 24 box, for the things a card names: its strengths, its
 // keywords, and the headings on its back. Drawn for Card; a symbol always sits beside its word.
 export const ICONS = {
-  sword: '<path d="M20.5 2H17L7.5 11.5l3 3L20.5 5.5zM6.1 12.9l-1.4 1.4 1.6 1.6-3.8 3.8 1.8 1.8 3.8-3.8 1.6 1.6 1.4-1.4z"/>',
-  shield: '<path d="M12 2l8 3v6c0 5.2-3.3 9-8 11-4.7-2-8-5.8-8-11V5z"/>',
-  spark: '<path d="M12 1.500l2.5 8L22.5 12l-8 2.500L12 22.500l-2.5-8L1.5 12l8-2.500z"/>',
-  assembly: '<path d="M12 2l10 5v2H2V7zM4 10.500h3V18H4zM10.5 10.500h3V18h-3zM17 10.500h3V18h-3zM2 19.500h20V22H2z"/>',
-  history: '<path d="M6 2h12v2.500c0 2.8-1.9 5-4.3 7.5 2.4 2.5 4.3 4.7 4.3 7.500V22H6v-2.500c0-2.8 1.9-5 4.3-7.500C7.9 9.5 6 7.3 6 4.500z"/>',
-  facts: '<path fill-rule="evenodd" d="M5 2.500h14a1 1 0 0 1 1 1v17a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1zM7.5 7v2h9V7zm0 4v2h9v-2zm0 4v2h6v-2z"/>',
-  people: '<circle cx="12" cy="7.6" r="3.4"/><path d="M5 20.500c0-4.4 3-7 7-7s7 2.6 7 7z"/><circle cx="4.8" cy="10.4" r="2.3"/><circle cx="19.2" cy="10.4" r="2.3"/>',
-  coin: '<path fill-rule="evenodd" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2.600a6.4 6.4 0 1 1 0 12.8 6.4 6.4 0 0 1 0-12.800zM11 7.500h2v9h-2z"/>',
-  land: '<path d="M1.5 20.500L8.5 8l3.8 6.2 2.7-3.7 7.5 10z"/>',
-  heart: '<path d="M12 21C5.5 15.6 2 12.4 2 8.600A4.6 4.6 0 0 1 12 6.200a4.6 4.6 0 0 1 10 2.400c0 3.8-3.5 7-10 12.400z"/>',
-  crown: '<path d="M3 18.500h18V21H3zM3.3 16.500L2 7l5.5 4.200L12 4l4.5 7.200L22 7l-1.3 9.500z"/>',
-  growth: '<path d="M3 20.500V18l6-6.5 4 3.5 5-6.2-2.3-1.8 6.3-2-.6 6.6-2.1-1.6-6 7.5-4-3.500z"/>',
+  // Two swords, crossed, hilts down.
+  swords:
+    '<path d="M21.5 2.5l-2.5.3L6.7 15.1l2.2 2.2L21.2 5zM5.8 13.8l4.4 4.4-1.2 1.2-4.4-4.4zM6 16.7l1.3 1.3-2.8 2.8-1.3-1.3z"/><circle cx="3.4" cy="20.6" r="1.5"/><path d="M2.5 2.5l2.5.3 12.3 12.3-2.2 2.2L2.8 5zM18.2 13.8l-4.4 4.4 1.2 1.2 4.4-4.4zM18 16.7l-1.3 1.3 2.8 2.8 1.3-1.3z"/><circle cx="20.6" cy="20.6" r="1.5"/>',
+  // A shield in two halves: one solid, one only its outline.
+  shield: '<path fill-rule="evenodd" d="M12 2l8 3v6c0 5.2-3.3 9-8 11-4.7-2-8-5.8-8-11V5zM12 4.4v15.3c3.6-1.8 5.8-4.9 5.8-8.7V6.6z"/>',
+  spark: '<path d="M12 1.5l2.5 8L22.5 12l-8 2.5L12 22.5l-2.5-8L1.5 12l8-2.5z"/>',
+  assembly: '<path d="M12 2l10 5v2H2V7zM4 10.5h3V18H4zM10.5 10.5h3V18h-3zM17 10.5h3V18h-3zM2 19.5h20V22H2z"/>',
+  history: '<path d="M6 2h12v2.5c0 2.8-1.9 5-4.3 7.5 2.4 2.5 4.3 4.7 4.3 7.5V22H6v-2.5c0-2.8 1.9-5 4.3-7.5C7.9 9.5 6 7.3 6 4.5z"/>',
+  facts: '<path fill-rule="evenodd" d="M5 2.5h14a1 1 0 0 1 1 1v17a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1zM7.5 7v2h9V7zm0 4v2h9v-2zm0 4v2h6v-2z"/>',
+  // Two people, one a step behind the other.
+  people:
+    '<circle cx="9" cy="7.2" r="3.7"/><path d="M2 20.5c0-4.3 3-7 7-7s7 2.7 7 7z"/><circle cx="17.3" cy="8.3" r="2.9"/><path d="M17.6 13.6c2.9.2 4.9 2.4 4.9 6.9h-4.7c0-2.7-.9-4.9-2.600-6.3.7-.4 1.5-.6 2.400-.6z"/>',
+  // Money on Eurth is counted in A$, so that is its sign. The letters take the font of the
+  // group they are drawn in (see icon).
+  coin: '<text x="12" y="17.6" text-anchor="middle" font-size="15.5" font-weight="700" letter-spacing="-0.4">A$</text>',
+  land: '<path d="M1.5 20.5L8.5 8l3.8 6.2 2.7-3.7 7.5 10z"/>',
+  heart: '<path d="M12 21C5.5 15.6 2 12.4 2 8.6A4.6 4.6 0 0 1 12 6.2a4.6 4.6 0 0 1 10 2.4c0 3.8-3.5 7-10 12.4z"/>',
+  crown: '<path d="M3 18.5h18V21H3zM3.3 16.5L2 7l5.5 4.2L12 4l4.5 7.2L22 7l-1.3 9.5z"/>',
+  growth: '<path d="M3 20.5V18l6-6.5 4 3.5 5-6.200-2.300-1.800 6.300-2-.6 6.600-2.100-1.600-6 7.500-4-3.500z"/>',
+  // The signs for the facts on the back.
+  pin: '<path fill-rule="evenodd" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 4.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"/>',
+  person: '<circle cx="12" cy="7.5" r="4"/><path d="M4 21c0-4.7 3.4-7.500 8-7.500s8 2.800 8 7.500z"/>',
+  note: '<path fill-rule="evenodd" d="M2 6h20v12H2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4.5 8.5v2a2 2 0 0 0 2-2zM19.5 8.5h-2a2 2 0 0 0 2 2zM4.5 15.5a2 2 0 0 1 2 2h-2zM19.5 15.5v2h-2a2 2 0 0 1 2-2z"/>',
+  speech: '<path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 4.5V17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>',
+  // A steering wheel, for the side of the road a nation drives on.
+  wheel:
+    '<path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM4.7 10.3a7.5 7.5 0 0 1 14.6 0c-2.3-.9-4.7-1.3-7.3-1.300s-5 .4-7.300 1.300zM4.600 13c.5 3.300 3 5.900 6.200 6.400l-1-4.400c-1.500-.9-3.300-1.600-5.200-2zM19.400 13c-.5 3.300-3 5.900-6.200 6.400l1-4.400c1.500-.9 3.300-1.600 5.200-2z"/>',
+  city: '<path fill-rule="evenodd" d="M3 22V9l6-4v5h4V3l8 4v15zM6 12v2h2v-2zm0 4v2h2v-2zm10-6v2h2v-2zm0 4v2h2v-2zm-5 2v2h2v-2z"/>',
+  calendar: '<path fill-rule="evenodd" d="M7 2v2H4a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-3V2h-2v2H9V2zM5 9h14v10H5z"/>',
+  music: '<path d="M9 3l11-2v14.5a3.5 3.5 0 1 1-2-3.200V6.400l-7 1.300V18.500a3.5 3.5 0 1 1-2-3.200z"/>',
 } as const;
 type IconName = keyof typeof ICONS;
 
-/** One symbol, its box's top left at x and y. */
+/** One symbol, its box's top left at x and y. Letters in a symbol are set in the card's own font. */
 function icon(ctx: Ctx, name: IconName, x: number, y: number, size: number, fill = INK): void {
-  ctx.parts.push(`<g transform="translate(${n(x)} ${n(y)}) scale(${n(size / 24)})" fill="${fill}">${ICONS[name]}</g>`);
+  ctx.parts.push(`<g transform="translate(${n(x)} ${n(y)}) scale(${n(size / 24)})" fill="${fill}" font-family="${escape(ctx.sans)}">${ICONS[name]}</g>`);
 }
 
 /** The symbol for each keyword a nation can earn. */
 const TRAIT_ICON: Readonly<Record<string, IconName>> = {
   wealthy: 'coin',
-  militarist: 'sword',
+  militarist: 'swords',
   dynasty: 'crown',
   populous: 'people',
   vast: 'land',
@@ -743,6 +758,7 @@ function arcaneFront(ctx: Ctx): void {
   const width = 566;
   const floor = rated ? 826 : 892;
   let y = 554;
+  const written = ctx.parts.length;
   if (stats.keywords.length) {
     let x = left;
     for (const keyword of stats.keywords) {
@@ -755,7 +771,7 @@ function arcaneFront(ctx: Ctx): void {
     y += 48;
   }
   if (stats.skill) {
-    const sign: IconName = stats.skill.kind === 'attack' ? 'sword' : stats.skill.kind === 'defence' ? 'shield' : 'spark';
+    const sign: IconName = stats.skill.kind === 'attack' ? 'swords' : stats.skill.kind === 'defence' ? 'shield' : 'spark';
     ctx.parts.push(`<circle cx="${left + 16}" cy="${n(y + 18)}" r="17" fill="${FRAME_DARK}"/>`);
     icon(ctx, sign, left + 5, y + 7, 22, WHITE);
     text(ctx, stats.skill.name, { x: left + 44, y: y - 1, width: width - 44, size: 31, minSize: 20, weight: 700, serif: true });
@@ -770,7 +786,13 @@ function arcaneFront(ctx: Ctx): void {
       `<line x1="170" y1="${n(y + 10)}" x2="580" y2="${n(y + 10)}" stroke="${INK_MUTED}" stroke-width="1"/>`,
       `<path d="M375 ${n(y + 4)}l7 6-7 6-7-6z" fill="${INK_MUTED}"/>`,
     );
-    text(ctx, `“${ctx.data.motto}”`, { x: left, y: y + 26, width, size: 25, minSize: 17, maxLines: Math.max(1, Math.floor((floor - y - 26) / 33)), italic: true, fill: INK_MUTED, serif: true });
+    y += 26 + text(ctx, `“${ctx.data.motto}”`, { x: left, y: y + 26, width, size: 25, minSize: 17, maxLines: Math.max(1, Math.floor((floor - y - 26) / 33)), italic: true, fill: INK_MUTED, serif: true });
+  }
+  // A short text stands in the middle of the box, as on a card with few rules, not at its top
+  // with a hole under it.
+  if (floor - y > 24) {
+    ctx.parts.splice(written, 0, `<g transform="translate(0 ${n((floor - y) / 2 - 4)})">`);
+    ctx.parts.push('</g>');
   }
 
   // Power and toughness, each with its sign and its name, out of ten.
@@ -781,7 +803,7 @@ function arcaneFront(ctx: Ctx): void {
       text(ctx, label, { x: x + 50, y: 852, width: 120, size: 21, fill: INK_MUTED, serif: true });
       text(ctx, value === undefined ? '—' : `${value} of 10`, { x: x + 150, y: 847, width: 108, size: 29, minSize: 20, weight: 700, align: 'end', serif: true });
     };
-    cell(96, 'sword', 'Power', stats.power);
+    cell(96, 'swords', 'Power', stats.power);
     cell(382, 'shield', 'Toughness', stats.toughness);
   }
   arcaneFoot(ctx, frame, [ctx.continentName, collected(ctx.data)].filter(Boolean).join(' · '));
@@ -801,7 +823,11 @@ const ON_FRONT: readonly FactId[] = ['population', 'gdp', 'area', 'forces', 'lif
 // the "gauges" trial drawn as rows of discs, each row's rating in a black disc at its end, and
 // the "retro" back ("Top facts") on the same ground.
 
-const ROW_ICONS: readonly IconName[] = ['people', 'land', 'coin', 'growth', 'sword', 'heart'];
+const ROW_ICONS: readonly IconName[] = ['people', 'land', 'coin', 'growth', 'swords', 'heart'];
+
+/** The best number in a hand: a bright gold that ink reads on, and a pale one for its row. */
+const BEST_GOLD = '#ffd23f';
+const BEST_PALE = '#fff6d2';
 
 const starPoints = (cx: number, cy: number, outer: number, inner: number, points = 5): string =>
   Array.from({ length: points * 2 }, (_, index) => {
@@ -872,20 +898,21 @@ function trumpsFront(ctx: Ctx): void {
   text(ctx, `No. ${collected(ctx.data)}`, { x: 560, y: 440, width: 142, size: 19, fill: INK_MUTED, align: 'end', mono: true });
 
   // The six numbers, always in the same order. Each row: its sign, its name and the real
-  // number, a gauge of ten discs, and the rating itself in a disc at the end (gold for the best).
+  // number, a gauge of ten discs, and the rating itself in a disc at the end. The best row is
+  // told apart twice over: a heavier ink edge, and bright gold with ink figures on it.
   const rows = trumpRows(ctx.data);
   const best = Math.max(0, ...rows.map((row) => row.rating ?? 0));
   rows.forEach((row, index) => {
     const y = 476 + index * 78;
     const top = best > 0 && row.rating === best;
-    ctx.parts.push(rect(44, y, 662, 70, WHITE, `rx="14" stroke="${top ? ctx.gold : ctx.edge}" stroke-width="${top ? 4.5 : 2.5}"`));
+    ctx.parts.push(rect(44, y, 662, 70, top ? BEST_PALE : WHITE, `rx="14" stroke="${top ? INK : ctx.edge}" stroke-width="${top ? 4 : 2.5}"`));
     medallion(ctx, ROW_ICONS[index] ?? 'spark', 86, y + 35, 25);
     text(ctx, row.label.toUpperCase(), { x: 126, y: y + 9, width: 250, size: 18, weight: 700, fill: INK_MUTED, tracking: 0.05 });
     text(ctx, row.value, { x: 376, y: y + 14, width: 250, size: 32, minSize: 20, weight: 700, align: 'end' });
     for (let step = 0; step < 10; step++) {
       ctx.parts.push(`<circle cx="${n(135 + step * 23)}" cy="${y + 50}" r="8" fill="${step < (row.rating ?? 0) ? ctx.edge : WHITE}" stroke="${INK}" stroke-width="1.5"/>`);
     }
-    ctx.parts.push(`<circle cx="670" cy="${y + 35}" r="24" fill="${top ? ctx.gold : FRAME_DARK}" stroke="${INK}" stroke-width="2"/>`);
+    ctx.parts.push(`<circle cx="670" cy="${y + 35}" r="24" fill="${top ? BEST_GOLD : FRAME_DARK}" stroke="${INK}" stroke-width="${top ? 3 : 2}"/>`);
     text(ctx, row.rating === undefined ? '—' : String(row.rating), { x: 646, y: y + 17, width: 48, size: 26, weight: 700, fill: top ? INK : WHITE, align: 'middle' });
   });
   if (ctx.data.motto) text(ctx, `“${ctx.data.motto}”`, { x: 48, y: 950, width: 654, size: 20, minSize: 15, italic: true, fill: INK_MUTED, align: 'middle' });
@@ -905,7 +932,7 @@ function trumpsBack(ctx: Ctx): void {
   const top = Math.max(0, ...rows.map((row) => row.rating ?? 0));
   const best = top > 0 ? rows.find((row) => row.rating === top) : undefined;
   if (best) {
-    ctx.parts.push(rect(44, y, 662, 128, WHITE, `rx="14" stroke="${edge}" stroke-width="2.5"`), `<polygon points="${starPoints(118, y + 64, 60, 44, 12)}" fill="${ctx.gold}" stroke="${INK}" stroke-width="2.5"/>`);
+    ctx.parts.push(rect(44, y, 662, 128, WHITE, `rx="14" stroke="${edge}" stroke-width="2.5"`), `<polygon points="${starPoints(118, y + 64, 60, 44, 12)}" fill="${BEST_GOLD}" stroke="${INK}" stroke-width="2.5"/>`);
     text(ctx, String(best.rating), { x: 78, y: y + 34, width: 80, size: 46, weight: 700, align: 'middle' });
     text(ctx, 'BEST CARD TO PLAY', { x: 198, y: y + 16, width: 480, size: 18, weight: 700, fill: INK_MUTED, tracking: 0.08 });
     text(ctx, best.label, { x: 198, y: y + 40, width: 480, size: 34, weight: 700 });
@@ -913,7 +940,10 @@ function trumpsBack(ctx: Ctx): void {
     y += 144;
   }
   // "Did you know?": the facts the front has no room for, as short lines.
-  const rest = restFacts(data).slice(0, 4);
+  // Four of them beside a history; without one, as many as the card has room for.
+  const events = data.timeline?.events ?? [];
+  const room = data.seats ? 800 : 960;
+  const rest = restFacts(data).slice(0, events.length ? 4 : Math.max(4, Math.floor((room - y - 74) / 36)));
   if (rest.length) {
     const h = 58 + rest.length * 36;
     ctx.parts.push(rect(44, y, 662, h, WHITE, `rx="14" stroke="${edge}" stroke-width="2.5"`), `<path d="M44 ${y + 14}a14 14 0 0 1 14-14H330l-22 44H44z" fill="${FRAME_DARK}"/>`);
@@ -921,14 +951,12 @@ function trumpsBack(ctx: Ctx): void {
     rest.forEach((fact, index) => {
       const fy = y + 56 + index * 36;
       ctx.parts.push(`<polygon points="${starPoints(70, fy + 14, 9, 4)}" fill="${edge}"/>`);
-      text(ctx, `${fact.label}:`, { x: 90, y: fy, width: 186, size: 21, fill: INK_MUTED });
-      text(ctx, fact.value, { x: 280, y: fy, width: 410, size: 21, minSize: 15, weight: 700 });
+      text(ctx, `${fact.label}:`, { x: 90, y: fy, width: 212, size: 21, minSize: 16, fill: INK_MUTED });
+      text(ctx, fact.value, { x: 310, y: fy, width: 380, size: 21, minSize: 15, weight: 700 });
     });
     y += h + 16;
   }
   // The years, down a line, each on a flag.
-  const events = data.timeline?.events ?? [];
-  const room = data.seats ? 800 : 960;
   if (events.length && y < room - 80) {
     const last = Math.min(events.length, Math.floor((room - y) / 44));
     ctx.parts.push(`<path d="M94 ${y + 6}V${y + last * 44 - 12}" stroke="${INK}" stroke-width="3"/>`);
@@ -951,6 +979,55 @@ function trumpsBack(ctx: Ctx): void {
     text(ctx, 'The back fills from the profile: seats, history and the other facts.', { x: 48, y: 230, width: 640, size: 24, maxLines: 3, fill: INK_MUTED });
   }
   goldEdge(ctx, 8, 26);
+}
+
+/** The sign each fact gets on the back. */
+const FACT_ICON: Readonly<Partial<Record<FactId, IconName>>> = {
+  capital: 'pin',
+  government: 'assembly',
+  headOfState: 'crown',
+  headOfGovernment: 'person',
+  currency: 'note',
+  legislature: 'assembly',
+  demonym: 'people',
+  languages: 'speech',
+  largestCity: 'city',
+  house: 'crown',
+  heir: 'crown',
+  calendar: 'calendar',
+  anthem: 'music',
+  urban: 'city',
+  succession: 'crown',
+  highestRank: 'swords',
+  namingLanguage: 'speech',
+  passport: 'facts',
+  drivesOn: 'wheel',
+};
+
+/**
+ * The facts as tiles, two to a row: a sign in the continent's colour, the fact's name, and its
+ * value in bold. An odd one out takes the whole width. Returns the height used.
+ */
+function factTiles(ctx: Ctx, list: readonly Fact[], x: number, y: number, w: number, tileH: number, serif: boolean): number {
+  const gap = 10;
+  const column = (w - gap) / 2;
+  // Two lines of the value always fit under the fact's name.
+  const size = Math.min(23, (tileH - 34) / 2.5);
+  list.forEach((fact, index) => {
+    const alone = index === list.length - 1 && list.length % 2 === 1;
+    const tx = x + (index % 2) * (column + gap);
+    const ty = y + Math.floor(index / 2) * (tileH + gap);
+    const tw = alone ? w : column;
+    ctx.parts.push(rect(tx, ty, tw, tileH, WHITE, `rx="10" fill-opacity="0.62" stroke="${ctx.edge}" stroke-width="1.5"`));
+    medallion(ctx, FACT_ICON[fact.id] ?? 'spark', tx + 31, ty + tileH / 2, 19);
+    // The words are set first, then moved to the middle of the tile, whatever height they took.
+    const from = ctx.parts.length;
+    let h = text(ctx, fact.label.toUpperCase(), { x: tx + 62, y: 0, width: tw - 72, size: 14, weight: 700, fill: INK_MUTED, tracking: 0.06 });
+    h += text(ctx, fact.value, { x: tx + 62, y: h + 1, width: tw - 72, size, minSize: Math.min(size, 15), maxLines: 2, weight: 700, serif });
+    ctx.parts.splice(from, 0, `<g transform="translate(0 ${n(ty + (tileH - h - 1) / 2)})">`);
+    ctx.parts.push('</g>');
+  });
+  return Math.ceil(list.length / 2) * (tileH + gap) - gap;
 }
 
 function back(ctx: Ctx, style: StyleId): void {
@@ -980,7 +1057,11 @@ function back(ctx: Ctx, style: StyleId): void {
     return;
   }
 
+  // Each part starts with its heading. Where it starts is kept, so that room left at the foot
+  // can be shared out between the parts once all of them are drawn.
+  const starts: number[] = [];
   const heading = (label: string, sign: IconName): void => {
+    starts.push(ctx.parts.length);
     ctx.parts.push(`<line x1="60" y1="${n(y)}" x2="690" y2="${n(y)}" stroke="${edge}" stroke-width="3"/>`);
     icon(ctx, sign, 60, y + 11, 22, INK_MUTED);
     text(ctx, label, { x: 90, y: y + 10, width: 600, size: 20, weight: 700, fill: INK_MUTED, serif, tracking: 0.06 });
@@ -998,6 +1079,13 @@ function back(ctx: Ctx, style: StyleId): void {
       .map((dot) => `<circle cx="${n(x0 + dot.x * width)}" cy="${n(y + dot.y * width)}" r="${n(r * 0.86)}" fill="${escape(fills[dot.group] ?? INK_MUTED)}"/>`)
       .join('');
     ctx.parts.push(`<g stroke="${INK}" stroke-width="${n(Math.max(0.6, r * 0.14))}">${dots}</g>`);
+    // How many seats there are stands in the hollow of the horseshoe. The chamber is named
+    // once, in the heading.
+    const hole = hollow(chart) * width;
+    const floor = y + (chart.aspect - chart.radius) * width;
+    const figure = Math.max(20, Math.min(56, hole * 0.6));
+    text(ctx, grouped(chart.total), { x: x0 + width / 2 - hole * 0.65, y: floor - 16 - figure * 1.02, width: hole * 1.3, size: figure, minSize: 14, weight: 700, align: 'middle', serif });
+    text(ctx, chart.total === 1 ? 'SEAT' : 'SEATS', { x: x0 + width / 2 - hole, y: floor - 17, width: hole * 2, size: 13, weight: 700, fill: INK_MUTED, align: 'middle', tracking: 0.1 });
     // The largest parties beside the chart: a swatch and the seat count, the name in words.
     let ly = y;
     for (const [index, group] of chart.groups.slice(0, 5).entries()) {
@@ -1005,8 +1093,10 @@ function back(ctx: Ctx, style: StyleId): void {
       text(ctx, `${group.name} ${group.seats}`, { x: x0 + width + 54, y: ly, width: 630 - width - 54, size: 20, minSize: 15, serif });
       ly += 34;
     }
-    y += Math.max(width * chart.aspect, ly - y) + 8;
-    y += text(ctx, seatCaption(data.seats, chart), { x: 60, y, width: 630, size: 19, fill: INK_MUTED, serif }) + 14;
+    y += Math.max(width * chart.aspect, ly - y) + 10;
+    // A chamber too large to draw seat by seat says what a dot stands for.
+    if (chart.seatsPerDot > 1) y += text(ctx, `Each dot is ${chart.seatsPerDot} seats`, { x: 60, y, width: 630, size: 19, fill: INK_MUTED, serif }) + 4;
+    y += 10;
   }
 
   if (data.timeline?.events.length && y < bottom - 160) {
@@ -1019,13 +1109,25 @@ function back(ctx: Ctx, style: StyleId): void {
     y += 10;
   }
 
-  const rest = facts(data).filter((fact) => !ON_FRONT.includes(fact.id));
-  if (rest.length && y < bottom - 80) {
+  // The facts the front has no room for, as tiles. They grow with the room there is, so a
+  // nation with few parts to its back still fills it.
+  const rest = restFacts(data);
+  if (rest.length && y < bottom - 118) {
     heading('FACTS', 'facts');
-    for (const fact of rest) {
-      if (y > bottom - 40) break;
-      text(ctx, fact.label, { x: 60, y, width: 230, size: 21, fill: INK_MUTED, serif });
-      y += Math.max(30, text(ctx, fact.value, { x: 300, y, width: 390, size: 21, weight: 700, maxLines: 2, serif })) + 4;
+    const gap = 10;
+    const shown = rest.slice(0, Math.floor((bottom - y + gap) / (72 + gap)) * 2);
+    const rows = Math.ceil(shown.length / 2);
+    const tileH = Math.max(72, Math.min(98, (bottom - y - (rows - 1) * gap) / rows));
+    y += factTiles(ctx, shown, 60, y, 630, tileH, serif) + 4;
+  }
+
+  // Room left at the foot: the parts are set further apart, each by the same step.
+  const spare = bottom - y;
+  if (starts.length > 1 && spare > 12) {
+    const step = Math.min(44, spare / (starts.length - 1));
+    for (let index = starts.length - 1; index >= 1; index--) {
+      ctx.parts.splice(starts[index + 1] ?? ctx.parts.length, 0, '</g>');
+      ctx.parts.splice(starts[index] ?? 0, 0, `<g transform="translate(0 ${n(step * index)})">`);
     }
   }
 
@@ -1041,7 +1143,8 @@ export function renderDeck(data: CardData, options: DeckOptions): DeckCard {
   const palette = paletteOf(continent?.colour ?? NO_CONTINENT_COLOUR);
   const name = displayName(data);
   const ctx: Ctx = {
-    data,
+    // A nation with a continent is a nation of Eurth: its money is written in A$.
+    data: continent ? { ...data, onEurth: true } : data,
     tint: palette.fill,
     edge: palette.edge,
     panel: palette.panel,
