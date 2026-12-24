@@ -846,7 +846,7 @@
               </label>
             {/each}
           {:else}
-            <button type="button" class="eu-btn" aria-haspopup="dialog" data-tip="Three more card styles, for those who know the answer." data-tip-side="top" onclick={ask}><Icon icon={faLock} /> Locked</button>
+            <button type="button" class="eu-btn" aria-haspopup="dialog" data-tip="Three more card styles, for those who know the answer." data-tip-side="top" onclick={ask}><Icon icon={faLock} /> Unlock more</button>
           {/if}
         </div>
       </fieldset>

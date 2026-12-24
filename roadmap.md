@@ -40,7 +40,7 @@ Waiting on Stijn:
   - **Facts typed in:** a second step, The facts, for who governs, the numbers and the money, so a card needs no file. Only the names and basics are saved to a profile; the rest lives in the card and its link.
   - **The profile file explained** in the tool, the guide and the questions.
   - **Second round, 23 December 2026:**
-    - The three game styles sit behind a **Locked** button: one question ("Name a worldbuilding and roleplay writing community you know?"), one right answer (Eurth), a joke for every other. Nothing is stored, so it is asked again on the next visit; a link to a game card opens them without asking.
+    - The three game styles sit behind an **Unlock more** button (first named Locked; renamed on Stijn's word, 24 December 2026): one question ("Name a worldbuilding and roleplay writing community you know?"), one right answer (Eurth), a joke for every other. Nothing is stored, so it is asked again on the next visit; a link to a game card opens them without asking.
     - Every game card **arrives wrapped**, once per card and style, and opens on a press: a foil pack, a booster, a box with a lid. Each carries the Eurth yurt, as it is.
     - **Foil style:** three kinds of light, each cut to its part of the card with a mask (`src/tool/holo.ts`): beams behind the flag and arms, a hologram made of the nation's own arms, a radiant edge.
     - **Magic style:** a frame per continent (`FRAMES` in `deck-render.ts`), a silver border for Argis and a white one for Aurelia, symbols for power, toughness, keywords and the back's headings, a class line ("Nation — Noble Sage") and one witty skill per nation (`skillOf` in `deck.ts`: a handicap for the mighty, a quiet wonder for the humble).

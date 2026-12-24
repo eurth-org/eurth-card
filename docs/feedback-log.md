@@ -59,3 +59,4 @@ Every numbered point from the reviews, and the release that did it. The releases
 | 53 | "There is no text field to modify the Drives on anywhere." (Stijn, 23 December 2026): a choice in step 2, under Roads | on `main`, out at the door (24 December 2026) |
 | 54 | "How the profile file works is still unclear to me … does it create one file for every tool? Or does it overwrite the previous info? … can it import multiple files?" (Stijn, 23 December 2026): explained in the tool, the questions and the guide | on `main`, out at the door (24 December 2026) |
 | 55 | "Build the merge" (Stijn, 23 December 2026), on the question whether Card should take several profile files at once and make one nation of them: Load profile and a drop take several files; a file onto a loaded nation is asked about (add, replace, keep) | on `main`, out at the door (24 December 2026) |
+| 56 | "Change the \"locked\" button text to \"unlock more\"" (Stijn, 24 December 2026) | on `main` |

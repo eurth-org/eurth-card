@@ -236,7 +236,7 @@ try {
 
   // They wait behind one question first: a wrong answer gets a joke, the right one opens them.
   if (await fifth.locator('input[name="style"][value="holo"]').count()) fail('the game styles should be locked at first');
-  await fifth.getByRole('button', { name: 'Locked' }).click();
+  await fifth.getByRole('button', { name: 'Unlock more' }).click();
   await fifth.locator('#gate-answer').fill('Somewhere else');
   await fifth.keyboard.press('Enter');
   if (!(await fifth.locator('#gate-reply').textContent())?.includes('Try again')) fail('a wrong answer at the gate should ask to try again');
